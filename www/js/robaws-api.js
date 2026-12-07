@@ -287,17 +287,17 @@ const RobawsAPI = {
 
     // v222b: vaste ontvangers voor automatische taken — één plek i.p.v.
     // losse hardcoded id's. Facturen & betalingen → Els (boekhouding),
-    // werkbon-opvolging → Vince, artikel-aanmaak → Felicity.
+    // werkbon-opvolging → Levi (was Vince tot 30 nov 2026), artikel-aanmaak → Felicity.
     // v381: INSTELBAAR (Profiel → Instellingen → Taak-ontvangers, en de hub ⚙).
     // De Worker geeft de actuele stand bij elke login mee (localStorage
     // qe_taak_ontvangers); dit zijn de standaardwaarden. Robaws-USER-ids.
     TASK_USERS: {
         FACTUREN:       '3',  // Els
-        OPVOLGING:      '5',  // Vince
+        OPVOLGING:      '8',  // Levi (was Vince)
         ARTIKELS:       '6',  // Felicity
         URENAANPASSING: '2',  // Rolf (was Vince — keuze Levi 1 sep 2026)
-        OFFERTES:       '5',  // Vince
-        KEURINGEN:      '5',  // Vince
+        OFFERTES:       '8',  // Levi (was Vince)
+        KEURINGEN:      '8',  // Levi (was Vince)
         URENBEWAKING:   '8',  // Levi
         MATERIEEL:      '8',  // Levi — defect gemeld via een materieel-tag (v419)
     },
@@ -4222,6 +4222,12 @@ const RobawsAPI = {
                         userId,
                         name: [e.firstName, e.lastName].filter(Boolean).join(' ') || e.fullName || e.name || e.email || '(naamloos)',
                         role: this._roleFromEmployee(e),
+                        // v450: voor het woon-werkverkeer in het klok-maandrapport (uren-analyse.js), zoals de Worker (uren-maand)
+                        kmWwv: (() => { const f = ef['KM WWV']; if (!f || typeof f !== 'object') return null;
+                            for (const k of ['stringValue', 'decimalValue', 'integerValue', 'numberValue', 'value']) if (f[k] != null) return f[k];
+                            return null; })(),
+                        werkvervoer: !!(ef.Werkvervoer && ef.Werkvervoer.booleanValue === true),
+                        afstand: Number(e.distance) || 0,
                     });
                 }
                 ep++;

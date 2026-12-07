@@ -247,7 +247,7 @@
             ['Maandoverzicht', 'De cijfers bovenaan tellen je maand op; met de pijltjes blader je naar vorige maanden. Je komt hier via de knop op het Klok-scherm.', '#mbUrenStats'],
             ['Regelboek', 'Welke uren tellen en welke niet: de rit naar de werf, vroeger beginnen, vroeger klaar en laden en lossen. Tik de kaart om alle regels te lezen.', '#urenRegelboekKaart'],
             ['Dagdetail', 'Elke rij is een dag met het type uren. Ziekte of verlof staat er ook tussen.'],
-            ['Aanpassing vragen', 'Klopt iets niet? Tik op de dag en kies een reden ("Vergeten in te klokken", "Verkeerd tijdstip", …) — je aanvraag gaat als taak naar Vince.']
+            ['Aanpassing vragen', 'Klopt iets niet? Tik op de dag en kies een reden ("Vergeten in te klokken", "Verkeerd tijdstip", …) — je aanvraag gaat als taak naar Levi.']
         ] },
         /* v399: regelboek uren (alleen tekst) */
         screenRegelboek: { name: 'REGELBOEK', steps: [
@@ -343,7 +343,7 @@
         screenProfile: { name: 'PROFIEL', steps: [
             ['Instellingen', 'Standaard terminal, je actieve rol en je PIN — tik op de groep om ze open te klappen.', '#pgHeadInstel'],
             ['Toegankelijkheid', 'Tekst en knoppen groter, vetgedrukt, hoog contrast, minder beweging en kleurenblind-modus — allemaal hier, en meteen actief.', '#pgHeadToegank'],
-            ['Werknemers', 'Beheer, afwezigheid melden en (voor Levi & Vince) de uren-analyse.', '#pgHeadWerkn'],
+            ['Werknemers', 'Beheer, afwezigheid melden en (voor Levi) de uren-analyse.', '#pgHeadWerkn'],
             ['App bijwerken', 'Controleer op updates; bureel ziet hier ook het API-tegoed van vandaag. Uitloggen staat helemaal onderaan.', '#pgHeadApp']
         ] },
         screenAdmin: { name: 'BEHEER', steps: [
@@ -363,7 +363,7 @@
         ] },
         screenUrenAnalyse: { name: 'UREN-ANALYSE', steps: [
             ['Maandmatrix', 'Per werknemer: werkuren, overuren, kilometers en afwezigheden — rechtstreeks uit de klok-registraties.', '#uaContent'],
-            ['Excel-export', 'Onderaan twee knoppen: Excel op dit toestel, of "Naar Robaws (PC)" — dan staat het bestand meteen als document op je werknemersfiche, klaar om op de computer te openen. Alleen Levi & Vince zien dit scherm.', '#uaActions']
+            ['Excel-export', 'Onderaan twee knoppen: Excel op dit toestel, of "Naar Robaws (PC)" — dan staat het bestand meteen als document op je werknemersfiche, klaar om op de computer te openen. Alleen Levi ziet dit scherm.', '#uaActions']
         ] }
     };
     var TOUR_BASE = ['screenPlanning', 'screenClock', 'screenDagoverzicht', 'screenUitgevoerd', 'screenAanvragen', 'screenProfile'];

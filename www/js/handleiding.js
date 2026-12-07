@@ -328,7 +328,7 @@
     /* ══ DEEL: NAKIJKEN & RECHTZETTEN ══ */
     { slug: 'uitklokken', deel: 'Nakijken & rechtzetten', kick: 'Einde van de dag', titel: 'Uitklokken + kilometers', lead: 'Scan de tag. Kijk je kilometers na. Bevestig. In die volgorde.', scherm: 'screenClock', blokken: [
         { t: 'stap', n: 1, h: 'Houd je telefoon <b>tegen de NFC-tag</b>, net zoals ’s morgens.' },
-        { t: 'tip', rol: 'monteur', h: '<b>Nog openstaande dagplanningen van vandaag?</b> Bij één werkbon vraagt de app of je je geklokte uren erop wil zetten. Werkte je op meerdere werven, dan krijg je eerst het scherm <b>"Uren verdelen"</b>: geef bij elke werkbon in hoeveel je eraan werkte (uren en minuten). Samen moet het precies je gewerkte uren zijn; onderaan zie je wat er nog te verdelen is. Met <b>"Rest hier"</b> zet je wat overblijft op die werkbon. Een dagplanning met 0 u blijft open staan.' },
+        { t: 'tip', rol: 'monteur', h: '<b>Nog openstaande dagplanningen van vandaag?</b> Bij één werkbon vraagt de app of je je geklokte uren erop wil zetten. Werkte je op meerdere werven, dan krijg je eerst het scherm <b>"Uren verdelen"</b>: geef bij elke werkbon in hoeveel je eraan werkte (uren en minuten). Samen moet het precies je gewerkte uren zijn; onderaan zie je wat er nog te verdelen is. Met <b>"Rest hier"</b> zet je wat overblijft op die werkbon. Een dagplanning met 0 u blijft open staan. Daarna opent de werkbon met je uren. Kijk alles na (foto’s, materiaal, notitie) en verstuur hem zelf. Bij meerdere werkbonnen opent na het versturen de volgende. Na de laatste klok je vanzelf uit, met het uur waarop je de uren overnam.' },
         { t: 'stap', n: 2, h: 'De app toont je <b>kilometers</b>, heen en terug. Die rekent de app zelf uit: je hoeft niets in te vullen.' },
         { t: 'stap', n: 3, h: 'Kies je <b>mobiliteit</b>: chauffeur (alleen of met passagiers) of passagier. Klok je uit <b>aan het bureau</b>, dan kies je ook hoe je vandaag naar het werk kwam: <b>fiets, auto of openbaar vervoer</b>.' },
         { t: 'stap', n: 4, h: 'Iets bijzonders vandaag? Schrijf het in <b>"Opmerking voor het bureel"</b>, bv. <i>vroeger begonnen om de file voor te zijn, afgesproken met de projectleider</i>. Het bureel ziet het meteen bij het nakijken van je uren. Niets te melden? Laat het vak leeg.' },
@@ -372,25 +372,25 @@
         { t: 'stap', n: 3, h: 'Bij elke dag staat een label: <b style="color:var(--green2,#2e7d32)">Op tijd</b>, <b style="color:#6A2C91">Overuren</b>, verlof… Zo zie je meteen wat voor dag het was.' },
         { t: 'stap', n: 4, h: '<b>Klopt een dag niet?</b> Tik op die dag — dan kom je bij de aanpassing-aanvraag (' + L('aanpassing', 'zo werkt dat') + ').' },
         { t: 'faq', items: [
-            ['Er staat "te laat" bij een dag, maar dat klopt niet.', 'Tik op de dag en vraag een aanpassing aan met de echte tijden. Vince kijkt het na.'],
+            ['Er staat "te laat" bij een dag, maar dat klopt niet.', 'Tik op de dag en vraag een aanpassing aan met de echte tijden. Levi kijkt het na.'],
             ['Waar zie ik mijn overuren?', 'Bovenaan bij de maandtotalen (paars cijfer) en per dag met een paars label. Weekend telt automatisch als overuren.'],
             ['Heeft het bureel mijn uren al nagekeken?', 'Kijk onder de datum. <b style="color:var(--green2,#2e7d32)">✓ Nagekeken door het bureel</b> betekent dat de dag klaar is. Staat er <b>Nog niet nagekeken</b>, dan moet het bureel die dag nog bekijken.'],
             ['Ziekte of verlof — staat dat er ook tussen?', 'Ja, die dagen staan gewoon in de lijst met hun eigen label.'],
             ['Ik ging in de namiddag naar de dokter of het ziekenhuis, met een ziektebriefje. Hoe staat dat?', 'Geef het briefje af op kantoor. Het bureel zet dan de rest van die dag op <b>ziek</b>: bij die dag zie je een rode regel "Ziek · rest van de dag". Die uren gaan <b>niet</b> van je overuren af en tellen niet bij je gewerkte uren. Bij een halve dag verlof werkt het net zo.'],
-            ['Kloppen deze cijfers met mijn loonbrief?', 'Dit zijn de geklokte uren waar kantoor mee rekent. Zie je een verschil? Bel Vince.'],
+            ['Kloppen deze cijfers met mijn loonbrief?', 'Dit zijn de geklokte uren waar kantoor mee rekent. Zie je een verschil? Bel Levi.'],
         ] },
     ] },
 
-    { slug: 'aanpassing', deel: 'Nakijken & rechtzetten', kick: 'Foutje in je uren?', titel: 'Vergeten te klokken? Aanpassing aanvragen', lead: 'Twee tikken en Vince zet het recht.', scherm: 'screenDagoverzicht', blokken: [
+    { slug: 'aanpassing', deel: 'Nakijken & rechtzetten', kick: 'Foutje in je uren?', titel: 'Vergeten te klokken? Aanpassing aanvragen', lead: 'Twee tikken en Levi zet het recht.', scherm: 'screenDagoverzicht', blokken: [
         { t: 'stap', n: 1, h: 'Ga naar <b>Klok → Mijn uren bekijken</b> en <b>tik op de dag</b> die niet klopt.' },
         { t: 'stap', n: 2, h: 'Kies wat er mis is: <b>Vergeten in te klokken</b>, <b>Vergeten uit te klokken</b>, <b>Verkeerd inkloktijdstip</b>, <b>Verkeerd uitkloktijdstip</b>, <b>Verkeerd type</b> of <b>Iets anders</b>.' },
         { t: 'stap', n: 3, h: 'Vul de <b>juiste tijden</b> in (die velden verschijnen vanzelf) en zet er eventueel een <b>toelichting</b> bij.' },
-        { t: 'stap', n: 4, h: 'Tik op <b>"Aanvraag versturen"</b>. Je aanvraag gaat rechtstreeks naar Vince — je hoeft nergens achteraan te bellen.' },
+        { t: 'stap', n: 4, h: 'Tik op <b>"Aanvraag versturen"</b>. Je aanvraag gaat rechtstreeks naar Levi. Je hoeft nergens achteraan te bellen.' },
         { t: 'tip', h: 'Doe dit <b>zo snel mogelijk</b> nadat je het merkt — dan weet je de juiste tijden nog uit je hoofd.' },
         { t: 'faq', items: [
             ['Hoe weet ik dat het aangepast is?', 'Kijk een dag later even in "Mijn uren bekijken" — daar zie je de verbeterde tijden staan.'],
             ['Ik koos de verkeerde reden.', 'Stuur gewoon een nieuwe aanvraag met de juiste reden, en zet er kort bij dat de vorige fout was.'],
-            ['Het gaat over een hele week.', 'Dan is bellen met Vince sneller dan vijf losse aanvragen.'],
+            ['Het gaat over een hele week.', 'Dan is bellen met Levi sneller dan vijf losse aanvragen.'],
         ] },
     ] },
 
@@ -529,14 +529,14 @@
             ['Geen bereik op de werf.', 'Invullen kan altijd. Zie het hoofdstuk "Geen internet?" voor wat wel en niet kan zonder bereik.'],
         ] },
         { t: 'faq', kop: 'Fouten rechtzetten', items: [
-            ['Verkeerde uren of vergeten te klokken.', 'Klok → Mijn uren bekijken → tik op de dag → kies de reden → versturen. Vince zet het recht.'],
+            ['Verkeerde uren of vergeten te klokken.', 'Klok → Mijn uren bekijken → tik op de dag → kies de reden → versturen. Levi zet het recht.'],
             ['Werkbon verstuurd met een fout erin.', 'Klaar → tik op de werkbon → correctie doorgeven. Het origineel blijft bestaan.'],
             ['Verkeerde foto op de werkbon.', 'Maak een extra, juiste foto vóór het versturen. Al verstuurd? Bel even met kantoor.'],
         ] },
         { t: 'faq', kop: 'Wie bel ik?', items: [
             ['Voor de app, je PIN, je account of een kapotte telefoon:', 'Bel Levi.'],
             ['Voor betaal-problemen (QR/terminal):', 'Bel Levi.', 'technieker'],
-            ['Voor je uren en aanpassingen:', 'Bel Vince (maar de aanpassing-aanvraag in de app is meestal sneller).'],
+            ['Voor je uren en aanpassingen:', 'Bel Levi (maar de aanpassing-aanvraag in de app is meestal sneller).'],
             ['Voor je planning, klanten of materieel:', 'Bel het bureau.'],
             ['Ziek melden:', 'Bel ’s morgens naar het bureau. Niet via de app.'],
         ] },
@@ -585,7 +585,7 @@
             '<b>Versturen</b> — overzicht nakijken → "Werkbon versturen" → vinkje.',
             '<b>Uitklokken</b> — tag scannen → kilometers nakijken → "Uitklokken bevestigen" → "Dag afgerond". Met eigen vervoer naar huis vanaf het bureau? Woon-werkverkeer-tag scannen (niet nodig als je laden en lossen afsluit).',
             '<b>Foutje?</b> — Klaar = correctie · Klok = uren-aanpassing.',
-            '<b>Twijfel?</b> — ⓘ-knop of deze handleiding, of bel Levi/Vince.',
+            '<b>Twijfel?</b> — ⓘ-knop of deze handleiding, of bel Levi.',
         ] },
         { t: 'stappenlijst', rol: 'technieker', items: [
             '<b>Inklokken</b> — telefoon tegen de tag, check groen "INGEKLOKT".',
@@ -596,7 +596,7 @@
             '<b>Tekenen &amp; versturen</b> — betaalmethode kiezen → klant tekent → versturen.',
             '<b>Betalen</b> — QR eerst; anders Bancontact, cash of overschrijving. Check "Betaald".',
             '<b>Uitklokken</b> — tag scannen → kilometers nakijken → bevestigen → "Dag afgerond". Met eigen vervoer naar huis vanaf het bureau? Woon-werkverkeer-tag scannen (niet nodig als je laden en lossen afsluit).',
-            '<b>Twijfel?</b> — ⓘ-knop of deze handleiding, of bel Levi/Vince.',
+            '<b>Twijfel?</b> — ⓘ-knop of deze handleiding, of bel Levi.',
         ] },
     ] },
     ];

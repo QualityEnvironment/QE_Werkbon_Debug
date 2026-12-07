@@ -14,6 +14,18 @@
 (function (root) {
     'use strict';
     var LIJST = [
+        { v: 452, datum: '2026-12-02', items: [
+            { s: 'beter', rol: ['monteur', 'technieker', 'bureel'], titel: 'Werken op een feestdag', tekst: 'Werk je op een betaalde feestdag, bijvoorbeeld voor de wacht? Dan tellen al die uren als overuren. De feestdag zelf is al betaald. Er wordt niets meer van je overuren afgetrokken om aan 8 uur te komen.' },
+        ] },
+        { v: 451, datum: '2026-12-02', items: [
+            { s: 'beter', rol: ['bureel'], titel: 'Iemand inklokken: waar begon de dag?', tekst: 'Klok je een collega met de hand in, dan vraagt de app waar de dag begon: op het bureau of thuis. Kies het juiste. Dan kloppen de kilometers en het woon-werkverkeer van die dag.' },
+        ] },
+        { v: 449, datum: '2026-11-30', items: [
+            { s: 'beter', rol: ['monteur', 'technieker', 'bureel'], hoofdstuk: 'aanpassing', titel: 'Vragen over je uren: Levi', tekst: 'Een aanpassing van je uren gaat nu naar Levi. Hij kijkt ze na en zet ze recht. Vragen over je uren? Bel Levi.' },
+        ] },
+        { v: 448, datum: '2026-11-10', items: [
+            { s: 'beter', rol: ['monteur', 'technieker'], hoofdstuk: 'uitklokken', titel: 'Uren overnemen: je verstuurt de werkbon zelf', tekst: 'Kies je bij het uitklokken "uren overnemen", dan opent de werkbon met je uren al ingevuld. Kijk alles na, voeg je foto’s toe en verstuur hem zelf. Werkte je op meerdere werven, dan opent na het versturen de volgende werkbon. Na de laatste klok je vanzelf uit, met het uur waarop je de uren overnam.' },
+        ] },
         { v: 447, datum: '2026-11-06', items: [
             { s: 'opgelost', rol: ['bureel'], titel: 'Goedkeurder toevoegen', tekst: 'Een goedkeurder toevoegen aan een factuur gaf een foutmelding met 404. Dat werkt nu weer. Krijg je nog een 404, dan is de aanvraag niet meer open of staat ze niet op jouw naam.' },
         ] },

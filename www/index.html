@@ -981,6 +981,9 @@
 </div>
 
 <!-- ========== SCREEN: ORGANISATIE (v391 — hub met compartimenten, zoals Logistiek) ========== -->
+<!-- v453: QE Academy (inhoud getekend door js/academy.js) -->
+<div class="screen" id="screenAcademy"><div id="academyHost"></div></div>
+
 <div class="screen" id="screenOrganisatie">
     <div class="card card-clickable org-kaart" onclick="app.navigate('screenAanvragen', true)">
         <svg viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:26px;height:26px;flex-shrink:0">
@@ -1392,7 +1395,7 @@
             <div class="mb-prow" onclick="app.navigate('screenUrenAnalyse')" style="border-bottom:none">
                 <div style="flex:1;min-width:0">
                     <div class="mb-prow-t">Uren-analyse</div>
-                    <div class="mb-prow-s">Maandoverzicht + Excel-export · Levi &amp; Vince</div>
+                    <div class="mb-prow-s">Maandoverzicht + Excel-export · Levi</div>
                 </div>
                 <span class="mb-prow-arrow">→</span>
             </div>
@@ -2010,6 +2013,13 @@
             <rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 5v3h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>
         </svg>
         Logistiek
+    </button>
+    <!-- v453: QE Academy (voorlopig alleen voor ACADEMY_TOEGANG in app.js) -->
+    <button class="nav-item" data-screen="screenAcademy" id="navAcademy" style="display:none" onclick="app.openAcademy()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/><path d="M22 9v6"/>
+        </svg>
+        Academy
     </button>
     <!-- v391: "Aanvragen" is een compartiment van het onderdeel Organisatie geworden -->
     <button class="nav-item" data-screen="screenOrganisatie" id="navOrganisatie"

@@ -24,6 +24,16 @@
   var ABSENCE_CLASSES = ['sick', 'feestdag', 'rustdag', 'verlof', 'sociaalverlof', 'onwettig'];
   var OVERTIME_HOURTYPE_IDS = { 2: true }; // 1 = werkuren, 2 = overuren
 
+  /** v450 (Levi 2 dec 2026: "Het is niet omdat het een feestdag is dat er niet gewerkt wordt"):
+   *  een dag telt als gewerkt zodra er uren op staan; staat er ook een afwezigheid (bv. de registratie
+   *  "Betaalde feestdag" naast een klokregistratie voor de wacht), dan tellen de uren van de
+   *  klokregistratie(s) toch. Een afwezigheid zonder klokuren blijft een afwezigheid. */
+  function isWorked(cell) {
+    if (!cell || Math.abs(cell.hours) <= 0.001) return false;
+    if (ABSENCE_CLASSES.indexOf(cell.class) === -1) return true;
+    return Math.abs(cell.klokUren || 0) > 0.001;
+  }
+
   /** v251: overuren-classificatie met de uursoort-namenmap. clock.js boekt
    *  weekenduren via de varianten 'Overuren zaterdag/zondag' (dynamische ids
    *  ≠ 2) — zonder deze check vielen die in de werkuren-bak (zelfde bug als
@@ -145,6 +155,101 @@
   }
 
   function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+  function round1(n) { return Math.round((Number(n) || 0) * 10) / 10; }
+
+  // ---------------------------------------------------------------
+  // v450 (vraag Levi 2 dec 2026): woon-werkverkeer, rechtstreeks en de
+  // tijden van de klok. ZELFDE REGELS als dagModel in
+  // QE-Software/uren-loondienst.js en de Worker (uren-maand: inklokUit,
+  // woonWerkUit, heenViaBureauUit, kmNieuwUit) — wijzig je ze, dan alle drie.
+  // In de hub geeft de Worker die velden al mee; in de app lezen we ze
+  // zelf uit de opmerking van de klok-werkbon.
+  // ---------------------------------------------------------------
+  var BUREAU = { lat: 51.2455339, lon: 4.4668473 };   // Deuzeldlaan 36, Schoten
+  var STREEP = String.fromCharCode(8212);
+  function remarkRegels(remark) {
+    return String(remark || '').replace(/<br\s*\/?>|<\/p>|<\/div>/gi, '\n').replace(/<[^>]+>/g, '')
+      .replace(/&mdash;/g, STREEP).replace(/&nbsp;/g, ' ').split(/\r?\n/);
+  }
+  function bijBureau(tekst) {
+    var q = String(tekst || '').match(/[?&]q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+    if (!q) return null;
+    var la = parseFloat(q[1]), lo = parseFloat(q[2]), rad = Math.PI / 180;
+    var s1 = Math.sin((la - BUREAU.lat) * rad / 2), s2 = Math.sin((lo - BUREAU.lon) * rad / 2);
+    var h = s1 * s1 + Math.cos(BUREAU.lat * rad) * Math.cos(la * rad) * s2 * s2;
+    return isFinite(h) ? 2 * 6371 * Math.asin(Math.sqrt(h)) <= 0.5 : null;
+  }
+  /** eerste "klok-in: <Bureau|1-ABC-123|Manueel …> — <locatie> — HH:MM" → { soort, bijBureau } */
+  function inklokUitRemark(remark) {
+    var regels = remarkRegels(remark);
+    for (var i = 0; i < regels.length; i++) {
+      var delen = regels[i].split(' ' + STREEP + ' ');
+      var m = delen[0].match(/^\s*klok-in\s*:\s*(.+?)\s*$/i);
+      if (!m) continue;
+      var tag = m[1];
+      var soort = /^\d-[A-Z]{3}-\d{3}/i.test(tag) ? 'camionet' : /^bureau/i.test(tag) ? 'bureau'
+        : /^manueel/i.test(tag) ? 'manueel' : /laden/i.test(tag) ? 'lnl' : 'ander';
+      var uit = { soort: soort, bijBureau: delen.length >= 3 ? bijBureau(delen[1]) : null };
+      // v451: handmatige inklok met "(begin op het bureau)" / "(begin thuis)" (keuze Levi 2 dec 2026)
+      if (soort === 'manueel') {
+        var begin = /\(begin op het bureau\)/i.test(tag) ? 'bureau' : /\(begin thuis\)/i.test(tag) ? 'thuis' : null;
+        if (begin) uit.begin = begin;
+      }
+      return uit;
+    }
+    return null;
+  }
+  /** klokplek van de dag: 'bureau' | 'camionet' (weg van het bureau) | 'camionet-bureau' | 'thuis' (handmatig, begin thuis) | 'manueel' | … */
+  function plekVan(inklok) {
+    if (!inklok) return null;
+    if (inklok.soort === 'camionet') return inklok.bijBureau === true ? 'camionet-bureau' : 'camionet';
+    if (inklok.soort === 'manueel' && inklok.begin === 'thuis') return 'thuis';
+    return String(inklok.soort);
+  }
+  /** laatste "woon-werk: <fiets|auto|ov> — <bron> — … — HH:MM" ("geen" haalt weg) → { vervoer, bron, tijd } */
+  function woonWerkUitRemark(remark) {
+    var uit = null;
+    remarkRegels(remark).forEach(function (regel) {
+      var m = regel.match(/^\s*woon-werk\s*:\s*(.+?)\s*$/i);
+      if (!m) return;
+      var delen = m[1].split(STREEP).map(function (x) { return x.trim(); });
+      var v = String(delen[0] || '').toLowerCase();
+      if (/^geen/.test(v)) { uit = null; return; }
+      var vervoer = /^fiets/.test(v) ? 'fiets' : /^(ov|openbaar)/.test(v) ? 'ov' : /^auto/.test(v) ? 'auto' : null;
+      if (!vervoer) return;
+      var tijd = null;
+      delen.slice(2).forEach(function (d) { if (/^\d{1,2}:\d{2}$/.test(d)) tijd = d; });
+      uit = { vervoer: vervoer, tijd: tijd };
+    });
+    return uit;
+  }
+  function heenViaBureauUitRemark(remark) {
+    var uit = 0;
+    remarkRegels(remark).forEach(function (r) {
+      var m = r.match(/^\s*heen via het bureau\s*:\s*(\d+(?:[.,]\d+)?)\s*km/i);
+      if (m) uit = parseFloat(m[1].replace(',', '.')) || 0;
+    });
+    return uit;
+  }
+  function kmNieuwUitRemark(remark) {
+    return remarkRegels(remark).some(function (r) { return /^\s*km\s*:/i.test(r); });
+  }
+  /** "5,5" / "5.5 km" / 5.5 → 5.5 ; leeg of onzin → null (zoals kmGetal in uren-loondienst.js) */
+  function kmGetal(v) {
+    if (v == null || v === '' || v === false) return null;
+    if (typeof v === 'number') return isFinite(v) && v > 0 && v < 1000 ? v : null;
+    var s = String(v).toLowerCase().replace(/km/g, '').trim().replace(',', '.').replace(/[^0-9.]/g, '');
+    var n = parseFloat(s);
+    return isFinite(n) && n > 0 && n < 1000 ? n : null;
+  }
+  /** begin-/einduur van een tijdsregel: "06:45" (Worker) of { hour, minute } (Robaws) → "06:45" */
+  function tijdTxt(v) {
+    if (!v) return null;
+    if (typeof v === 'object') return v.hour != null ? pad2(v.hour) + ':' + pad2(v.minute || 0) : null;
+    var m = String(v).match(/(\d{1,2}):(\d{2})/);
+    return m ? pad2(parseInt(m[1], 10)) + ':' + m[2] : null;
+  }
+  function eigen(o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
 
   // ---------------------------------------------------------------
   // 1. mobility-types (id -> naam) — 1 call, gecached
@@ -190,7 +295,13 @@
       for (var i = 0; i < list.length; i++) {
         var e = list[i];
         if (e.employeeId != null) {
-          byId[String(e.employeeId)] = { name: e.name, role: e.role, email: e.email || '' };
+          // v450: KM WWV (+ terugval afstand woon-werk) en Werkvervoer voor het woon-werkverkeer
+          var kmW = kmGetal(e.kmWwv);
+          if (kmW == null && eigen(e, 'kmWwv')) kmW = kmGetal(e.afstand);
+          byId[String(e.employeeId)] = {
+            name: e.name, role: e.role, email: e.email || '',
+            kmWwv: kmW, werkvervoer: e.werkvervoer === true
+          };
         }
       }
     } catch (e) { /* geen employees -> namen komen uit titel */ }
@@ -258,11 +369,17 @@
     var rsTW = efValue(extra, 'Rechtstreeks - Thuis / Werf') === '1';
     var rsWT = efValue(extra, 'Rechtstreeks - Werf / Thuis') === '1';
     var tijdClass = classifyTijd(tijd);
+    // v450: klokplek en woon-werkverkeer (hub: velden van de Worker; app: uit de opmerking)
+    var inklok = eigen(wo, 'inklok') ? wo.inklok : inklokUitRemark(wo.remark);
+    var woonwerk = eigen(wo, 'woonwerk') ? wo.woonwerk : woonWerkUitRemark(wo.remark);
+    var heenViaBureau = eigen(wo, 'heenViaBureau') ? (Number(wo.heenViaBureau) || 0) : heenViaBureauUitRemark(wo.remark);
+    var kmNieuw = eigen(wo, 'kmNieuw') ? wo.kmNieuw === true : kmNieuwUitRemark(wo.remark);
 
     // time-entries
     var te = Array.isArray(wo.timeEntries) ? wo.timeEntries : [];
     var employeeId = 0, totalHours = 0, workHours = 0, overtimeHours = 0;
     var afwZiek = 0, afwVerlof = 0;   // v421: ziek/verlof voor de rest van de dag (niet in de uren)
+    var startTijd = '', eindTijd = '';   // v450: tijden van de klok (na de controle door het bureel)
     for (var i = 0; i < te.length; i++) {
       var t = te[i];
       var eid = parseInt(t.employeeId || 0, 10);
@@ -272,6 +389,9 @@
       var afwS = afwSoortVan(htId, htNames);
       if (afwS === 'ziek') { afwZiek += hrs; continue; }
       if (afwS === 'verlof') { afwVerlof += hrs; continue; }
+      var tS = tijdTxt(t.start != null ? t.start : t.startTime), tE = tijdTxt(t.eind != null ? t.eind : t.endTime);
+      if (tS && (!startTijd || tS < startTijd)) startTijd = tS;
+      if (tE && (!eindTijd || tE > eindTijd)) eindTijd = tE;
       totalHours += hrs;
       if (isOvertimeHourType(htId, htNames)) overtimeHours += hrs;  // v251: incl. weekend-varianten
       else workHours += hrs;
@@ -325,6 +445,12 @@
       tijdClass: tijdClass,
       ingeklokt: ingeklokt || '',
       uitgeklokt: uitgeklokt || '',
+      startTijd: startTijd,
+      eindTijd: eindTijd,
+      inklok: (inklok && typeof inklok === 'object' && inklok.soort) ? inklok : null,
+      woonwerk: (woonwerk && typeof woonwerk === 'object' && woonwerk.vervoer) ? woonwerk : null,
+      heenViaBureau: heenViaBureau,
+      kmNieuw: kmNieuw,
       totalHours: totalHours,
       workHours: workHours,
       overtimeHours: overtimeHours,
@@ -351,8 +477,10 @@
         mobSet[c.mobilityTypeName || 'onbekend'] = true;
       });
     });
+    // v450 (vraag Levi 2 dec 2026): eerst chauffeur zonder passagiers, dan met passagiers, passagier, de rest
+    var MOB_VOLGORDE = { CZP: 1, CMP: 2, P: 3, X: 4 };
     var mobilityTypes = Object.keys(mobSet).sort(function (a, b) {
-      return mobAbbr(a).localeCompare(mobAbbr(b));
+      return (MOB_VOLGORDE[mobAbbr(a)] - MOB_VOLGORDE[mobAbbr(b)]) || String(a).localeCompare(String(b));
     });
 
     var byEmp = {};
@@ -372,11 +500,32 @@
         E.days[day] = {
           hours: 0, workHours: 0, overtimeHours: 0, afwZiek: 0, afwVerlof: 0, kmTot: 0, kmByMob: {},
           tijd: r.tijd || '', ingeklokt: r.ingeklokt || '', uitgeklokt: r.uitgeklokt || '',
-          status: r.status || '', class: 'ontime', fiets: false, rsTW: false, rsWT: false
+          status: r.status || '', class: 'ontime', fiets: false, rsTW: false, rsWT: false,
+          // v450
+          tijden: [], startTijd: '', eindTijd: '', klokUren: 0, plek: null, plekTijd: null,
+          nieuw: false, ww: null, wwTijd: null, heenCamionet: 0, kmWerf: 0,
+          worked: false, wwBenen: 0, wwKm: null, wwZaak: false, rsHeen: false, rsTerug: false
         };
         E.count_days++;
       }
       var D = E.days[day];
+      // v450: tijden van de klok = vroegste begin en laatste einde van de tijdsregels (verbeterd na de controle)
+      if (r.startTijd && (!D.startTijd || r.startTijd < D.startTijd)) D.startTijd = r.startTijd;
+      if (r.eindTijd && (!D.eindTijd || r.eindTijd > D.eindTijd)) D.eindTijd = r.eindTijd;
+      if (r.tijd && D.tijden.indexOf(r.tijd) === -1) D.tijden.push(r.tijd);
+      // v450 (Levi 2 dec 2026): uren van een klokregistratie tellen altijd, ook op een feestdag (bv. de wacht)
+      if (ABSENCE_CLASSES.indexOf(r.tijdClass) === -1) D.klokUren += r.totalHours;
+      if (r.inklok) {
+        var t0 = r.ingeklokt || '99:99';
+        if (!D.plek || t0 < D.plekTijd) { D.plek = r.inklok; D.plekTijd = t0; }
+      }
+      if (r.kmNieuw) D.nieuw = true;
+      if (r.heenViaBureau > 0) D.heenCamionet = r.heenViaBureau;
+      if (r.woonwerk) {
+        D.nieuw = true;
+        var t1 = r.woonwerk.tijd || '00:00';
+        if (!D.ww || t1 >= D.wwTijd) { D.ww = r.woonwerk; D.wwTijd = t1; }
+      }
       D.hours += r.totalHours;
       D.workHours += r.workHours;
       D.overtimeHours += r.overtimeHours;
@@ -409,9 +558,52 @@
       E.tot_km += (r.totalKm || 0);
       if (r.tijdClass === 'late') E.count_late++;
       if (r.tijdClass === 'sick') E.count_sick++;
-      if (r.fietsvergoeding) { E.count_fiets++; D.fiets = true; }
-      if (r.rechtstreeksTW) { E.count_rsTW++; D.rsTW = true; }
-      if (r.rechtstreeksWT) { E.count_rsWT++; D.rsWT = true; }
+      if (r.fietsvergoeding) D.fiets = true;
+      if (r.rechtstreeksTW) D.rsTW = true;
+      if (r.rechtstreeksWT) D.rsWT = true;
+    });
+
+    // v450: per dag afwerken — gewerkt of niet, woon-werkverkeer, rechtstreeks (regels van uren-loondienst.js dagModel)
+    Object.keys(byEmp).forEach(function (k) {
+      var E = byEmp[k], meta = empById[String(E.id)] || {};
+      var kmWwv = meta.kmWwv != null ? meta.kmWwv : null;
+      E.kmWwv = kmWwv;
+      E.tot_ww = 0; E.tot_wwZaak = 0; E.count_rsHeen = 0; E.count_rsTerug = 0; E.count_fiets = 0; E.wwOnbekend = 0; E.count_kmOntbreekt = 0;
+      for (var dk in E.days) {
+        if (!E.days.hasOwnProperty(dk)) continue;
+        var D = E.days[dk];
+        if (D.tijden.length) D.tijd = D.tijden.join(' + ');
+        D.worked = isWorked(D);
+        var plek = plekVan(D.plek);   // v451: 'thuis' = handmatig ingeklokt, begin thuis = zoals de camionet weg van het bureau
+        if (D.worked && D.hours > 0) {
+          if (D.nieuw) {
+            // v417: woon-werkverkeer alleen als de dag OP HET BUREAU eindigt; de heenrit als de dag ook op het bureau
+            // begon (niet ingeklokt in de camionet weg van het bureau) en niet met de camionet van thuis via het bureau (v444)
+            var eindeBureau = !!D.ww;
+            var heenTelt = eindeBureau && plek !== 'camionet' && plek !== 'thuis' && !D.heenCamionet;
+            D.wwBenen = eindeBureau ? (heenTelt ? 2 : 1) : 0;
+            D.rsHeen = !heenTelt; D.rsTerug = !eindeBureau;
+            D.wwZaak = !!(D.ww && D.ww.vervoer === 'auto' && meta.werkvervoer === true);
+            if (D.ww && D.ww.vervoer === 'fiets') D.fiets = true;
+          } else {
+            // oud systeem: de vinkjes Rechtstreeks; ingeklokt in de camionet = geen woon-werkverkeer
+            var camionet = plek === 'camionet' || plek === 'thuis';
+            D.wwBenen = camionet ? 0 : (D.rsTW ? 0 : 1) + (D.rsWT ? 0 : 1);
+            D.rsHeen = camionet || D.rsTW; D.rsTerug = camionet || D.rsWT;
+          }
+          D.wwKm = kmWwv != null ? round1(D.wwBenen * kmWwv) : null;
+          if (D.wwKm != null) { if (D.wwZaak) E.tot_wwZaak += D.wwKm; else E.tot_ww += D.wwKm; }
+          else if (D.wwBenen > 0) E.wwOnbekend++;
+          if (D.rsHeen) E.count_rsHeen++;
+          if (D.rsTerug) E.count_rsTerug++;
+          // v450 keuze Levi A (2 dec 2026): een gewerkte dag van een monteur of technieker zonder werfkilometers in Robaws
+          // (met de hand geklokt, automatisch afgesloten, geen werf gevonden) = zichtbaar "geen km ingevuld";
+          // het bureel vult ze aan in het uren-scherm. Het bureel zelf zit meestal op het bureau: daar geen melding.
+          if (!(D.kmTot > 0) && meta.role !== 'bureel') { D.kmOntbreekt = true; E.count_kmOntbreekt++; }
+        }
+        if (D.fiets) E.count_fiets++;
+      }
+      E.tot_ww = round1(E.tot_ww); E.tot_wwZaak = round1(E.tot_wwZaak);
     });
 
     // sorteer werknemers alfabetisch -> geordende lijst
@@ -510,8 +702,8 @@
 
         var nameRow = gridBase + gridRows.length;
         var rowOpm = nameRow + 1, rowUT = nameRow + 2, rowWU = nameRow + 3, rowOV = nameRow + 4,
-          rowCmp = nameRow + 5, rowCzp = nameRow + 6, rowP = nameRow + 7,
-          rowFts = nameRow + 8, rowRTW = nameRow + 9, rowRWT = nameRow + 10;
+          rowCmp = nameRow + 5, rowCzp = nameRow + 6, rowP = nameRow + 7, rowWW = nameRow + 8,
+          rowFts = nameRow + 9, rowRTW = nameRow + 10, rowRWT = nameRow + 11;
 
         // NAAM-rij
         var row = [{ v: p.name, t: 's', s: 24 }];
@@ -543,7 +735,7 @@
         var utTotal = 0;
         for (var d4 = 1; d4 <= dim; d4++) {
           var wk4 = isWeekend(dateOf(ym, d4)), cell4 = p.days[d4];
-          var worked4 = cell4 && ABSENCE_CLASSES.indexOf(cell4.class) === -1 && Math.abs(cell4.hours) > 0.001;
+          var worked4 = isWorked(cell4);
           if (worked4) {
             var val = round2(cell4.hours);
             var style = wk4 ? 20 : (cell4.class === 'late' ? 10 : 9);
@@ -563,7 +755,7 @@
         var wuTotal = 0;
         for (var d5 = 1; d5 <= dim; d5++) {
           var wk5 = isWeekend(dateOf(ym, d5)), cell5 = p.days[d5];
-          var worked5 = cell5 && ABSENCE_CLASSES.indexOf(cell5.class) === -1 && Math.abs(cell5.hours) > 0.001;
+          var worked5 = isWorked(cell5);
           if (worked5) {
             var wu5 = round2(cell5.workHours);
             row.push({ v: wu5, t: 'n', s: wk5 ? 20 : 19 });
@@ -578,7 +770,7 @@
         row = [{ v: 'Overuren', t: 's', s: 16 }];
         for (var d6 = 1; d6 <= dim; d6++) {
           var wk6 = isWeekend(dateOf(ym, d6)), cell6 = p.days[d6], L = col(d6 + 1);
-          var worked6 = cell6 && ABSENCE_CLASSES.indexOf(cell6.class) === -1 && Math.abs(cell6.hours) > 0.001;
+          var worked6 = isWorked(cell6);
           var f = 'IF(' + L + rowUT + '="","",' + L + rowUT + '-' + L + rowWU + ')';
           if (worked6) row.push({ f: f, t: 'n', s: wk6 ? 20 : 17, v: round2(cell6.hours - cell6.workHours) });
           else row.push({ f: f, t: 'n', s: wk6 ? 20 : 17 });
@@ -604,11 +796,23 @@
           gridRows.push(r2);
         });
 
+        // v450: KM WW = woon-werkverkeer (KM WWV x ritten via het bureau; rechtstreeks = geen; auto van de zaak niet)
+        var rWW = [{ v: 'KM WW', t: 's', s: 16 }];
+        for (var d8 = 1; d8 <= dim; d8++) {
+          var wk8 = isWeekend(dateOf(ym, d8)), cell8 = p.days[d8];
+          var ww8 = cell8 && cell8.worked && !cell8.wwZaak && cell8.wwKm > 0 ? cell8.wwKm : 0;
+          if (ww8 > 0) rWW.push({ v: round2(ww8), t: 'n', s: wk8 ? 20 : 17 });
+          else rWW.push({ v: '', t: 's', s: wk8 ? 20 : 17 });
+        }
+        rWW.push({ f: 'SUM(' + firstDayCol + rowWW + ':' + lastDayCol + rowWW + ')', t: 'n', s: 3, v: round2(p.tot_ww || 0) });
+        gridRows.push(rWW);
+
         // WW Fiets / R T/W / R W/T (JA/NEE, COUNTIF)
+        // v450: rechtstreeks naar de werf / naar huis = volgens de regels van het woon-werkverkeer, alleen op gewerkte dagen
         var jnDefs = [
-          ['WW Fiets', 'fiets', rowFts, 16, 22, 21],
-          ['R T/W', 'rsTW', rowRTW, 18, 19, 20],
-          ['R W/T', 'rsWT', rowRWT, 16, 22, 21]
+          ['WW Fiets', 'fiets', rowFts, 18, 19, 20],
+          ['R T/W', 'rsHeen', rowRTW, 16, 22, 21],
+          ['R W/T', 'rsTerug', rowRWT, 18, 19, 20]
         ];
         jnDefs.forEach(function (def) {
           var label = def[0], key = def[1], rowNum = def[2], lblStyle = def[3], dataStyle = def[4], wkStyle = def[5];
@@ -616,7 +820,7 @@
           var cnt = 0;
           for (var d = 1; d <= dim; d++) {
             var wk = isWeekend(dateOf(ym, d)), cell = p.days[d];
-            if (cell) {
+            if (cell && (key === 'fiets' || cell.worked)) {
               var v = cell[key] ? 'JA' : 'NEE';
               if (cell[key]) cnt++;
               r3.push({ v: v, t: 's', s: wk ? wkStyle : dataStyle });
@@ -643,9 +847,10 @@
 
         blockAddr[p.id] = {
           name: p.name, rowOpm: rowOpm, rowUT: rowUT, rowWU: rowWU, rowOV: rowOV,
-          rowCmp: rowCmp, rowCzp: rowCzp, rowP: rowP, rowFts: rowFts,
+          rowCmp: rowCmp, rowCzp: rowCzp, rowP: rowP, rowWW: rowWW, rowFts: rowFts,
           cacheUT: round2(utTotal), cacheWU: round2(wuTotal), cacheOV: round2(utTotal - wuTotal),
           cacheCmp: round2(totCmp), cacheCzp: round2(totCzp), cacheP: round2(totP),
+          cacheWW: round2(p.tot_ww || 0),
           cacheDays: p.count_days,
           cacheOntime: p.count_days - p.count_late - p.count_sick,
           cacheLate: p.count_late, cacheSick: p.count_sick, cacheFiets: p.count_fiets
@@ -669,7 +874,8 @@
       { v: 'Werkuren', t: 's', s: 1 }, { v: 'Overuren', t: 's', s: 1 }, { v: 'Totaal uren', t: 's', s: 1 }
     ];
     kmBuckets.forEach(function (b) { header.push({ v: 'KM ' + b, t: 's', s: 1 }); });
-    header.push({ v: 'Km totaal', t: 's', s: 1 });
+    header.push({ v: 'Km werf', t: 's', s: 1 });
+    header.push({ v: 'Km WW', t: 's', s: 1 });   // v450: woon-werkverkeer apart van de werfkilometers
     header.push({ v: 'Op tijd', t: 's', s: 1 });
     header.push({ v: 'Te laat', t: 's', s: 1 });
     header.push({ v: 'Ziek', t: 's', s: 1 });
@@ -679,21 +885,25 @@
     var metVerlofU = empList.some(function (p) { return (p.tot_verlofU || 0) > 0.001; });
     if (metZiekU) header.push({ v: 'Ziek u (rest dag)', t: 's', s: 1 });
     if (metVerlofU) header.push({ v: 'Verlof u (rest dag)', t: 's', s: 1 });
+    // v450 keuze Levi A: gewerkte dagen van monteurs/techniekers zonder werfkilometers in Robaws (aan te vullen in het uren-scherm)
+    var metKmOnt = empList.some(function (p) { return (p.count_kmOntbreekt || 0) > 0; });
+    if (metKmOnt) header.push({ v: 'Dagen zonder km', t: 's', s: 1 });
     summaryRows.push(header);
 
     var sColDagen = col(2), sColWU = col(3), sColOV = col(4), sColUT = col(5),
       sColCmp = col(6), sColCzp = col(7), sColP = col(8),
-      sColKmTot = col(6 + nKm), sColOnt = col(7 + nKm), sColLate = col(8 + nKm),
-      sColZiek = col(9 + nKm), sColFts = col(10 + nKm);
+      sColKmTot = col(6 + nKm), sColWW = col(7 + nKm), sColOnt = col(8 + nKm), sColLate = col(9 + nKm),
+      sColZiek = col(10 + nKm), sColFts = col(11 + nKm);
 
     var firstEmpRow = 4, rowIdx = 4;
-    var g = { D: 0, WU: 0, OV: 0, UT: 0, Cmp: 0, Czp: 0, P: 0, Ont: 0, Late: 0, Sick: 0, Fts: 0 };
+    var g = { D: 0, WU: 0, OV: 0, UT: 0, Cmp: 0, Czp: 0, P: 0, WW: 0, Ont: 0, Late: 0, Sick: 0, Fts: 0 };
     empList.forEach(function (p) {
       var a = blockAddr[p.id];
       if (!a) return;
       var sr = rowIdx;
       var row = [{ v: a.name, t: 's', s: 7 }];
-      row.push({ f: 'COUNT(' + firstDayCol + a.rowUT + ':' + lastDayCol + a.rowUT + ')+COUNTIF(' + firstDayCol + a.rowOpm + ':' + lastDayCol + a.rowOpm + ',"?*")', t: 'n', s: 0, v: a.cacheDays });
+      // v450: een dag met uren EN een opmerking (bv. feestdag + wacht) telt één keer
+      row.push({ f: 'SUMPRODUCT(--(((' + firstDayCol + a.rowUT + ':' + lastDayCol + a.rowUT + '<>"")+(' + firstDayCol + a.rowOpm + ':' + lastDayCol + a.rowOpm + '<>""))>0))', t: 'n', s: 0, v: a.cacheDays });
       row.push({ f: gridTotalCol + a.rowWU, t: 'n', s: 2, v: a.cacheWU });
       row.push({ f: gridTotalCol + a.rowOV, t: 'n', s: 2, v: a.cacheOV });
       row.push({ f: gridTotalCol + a.rowUT, t: 'n', s: 2, v: a.cacheUT });
@@ -701,16 +911,19 @@
       row.push({ f: gridTotalCol + a.rowCzp, t: 'n', s: 2, v: a.cacheCzp });
       row.push({ f: gridTotalCol + a.rowP, t: 'n', s: 2, v: a.cacheP });
       row.push({ f: 'SUM(' + sColCmp + sr + ':' + sColP + sr + ')', t: 'n', s: 2, v: round2(a.cacheCmp + a.cacheCzp + a.cacheP) });
+      row.push({ f: gridTotalCol + a.rowWW, t: 'n', s: 2, v: a.cacheWW });
       row.push({ v: a.cacheOntime, t: 'n', s: 0 });
       row.push({ v: a.cacheLate, t: 'n', s: 0 });
       row.push({ f: 'COUNTIF(' + firstDayCol + a.rowOpm + ':' + lastDayCol + a.rowOpm + ',"Ziek")', t: 'n', s: 0, v: a.cacheSick });
       row.push({ f: 'COUNTIF(' + firstDayCol + a.rowFts + ':' + lastDayCol + a.rowFts + ',"JA")', t: 'n', s: 0, v: a.cacheFiets });
       if (metZiekU) row.push({ v: round2(p.tot_ziekU || 0), t: 'n', s: 2 });
       if (metVerlofU) row.push({ v: round2(p.tot_verlofU || 0), t: 'n', s: 2 });
+      if (metKmOnt) row.push({ v: p.count_kmOntbreekt || 0, t: 'n', s: 0 });
+      g.KmOnt = (g.KmOnt || 0) + (p.count_kmOntbreekt || 0);
       summaryRows.push(row);
       rowIdx++;
       g.D += a.cacheDays; g.WU += a.cacheWU; g.OV += a.cacheOV; g.UT += a.cacheUT;
-      g.Cmp += a.cacheCmp; g.Czp += a.cacheCzp; g.P += a.cacheP;
+      g.Cmp += a.cacheCmp; g.Czp += a.cacheCzp; g.P += a.cacheP; g.WW += a.cacheWW;
       g.Ont += a.cacheOntime; g.Late += a.cacheLate; g.Sick += a.cacheSick; g.Fts += a.cacheFiets;
       g.ZiekU = (g.ZiekU || 0) + (p.tot_ziekU || 0); g.VerlofU = (g.VerlofU || 0) + (p.tot_verlofU || 0);
     });
@@ -725,13 +938,15 @@
     totRow.push(mkSum(sColCzp, round2(g.Czp)));
     totRow.push(mkSum(sColP, round2(g.P)));
     totRow.push(mkSum(sColKmTot, round2(g.Cmp + g.Czp + g.P)));
+    totRow.push(mkSum(sColWW, round2(g.WW)));
     totRow.push(mkSum(sColOnt, g.Ont));
     totRow.push(mkSum(sColLate, g.Late));
     totRow.push(mkSum(sColZiek, g.Sick));
     totRow.push(mkSum(sColFts, g.Fts));
-    var kolExtra = 11 + nKm;
+    var kolExtra = 12 + nKm;
     if (metZiekU) { totRow.push(mkSum(col(kolExtra), round2(g.ZiekU || 0))); kolExtra++; }
-    if (metVerlofU) totRow.push(mkSum(col(kolExtra), round2(g.VerlofU || 0)));
+    if (metVerlofU) { totRow.push(mkSum(col(kolExtra), round2(g.VerlofU || 0))); kolExtra++; }
+    if (metKmOnt) totRow.push(mkSum(col(kolExtra), g.KmOnt || 0));
     summaryRows.push(totRow);
 
     var sheets = {};
@@ -742,37 +957,49 @@
       var rows = [];
       rows.push([{ v: p.name + ' · ' + agg.monthLabel, t: 's', s: 1 }]);
       rows.push([]);
+      // v450 (vraag Levi 2 dec 2026): Starttijd/Eindtijd van de klok (verbeterd na de controle) i.p.v. Ingeklokt/Uitgeklokt,
+      // eerst KM CZP (chauffeur zonder passagiers), de werfkilometers apart van het woon-werkverkeer (Km WW) en
+      // Rechtstreeks naar werf / naar huis (dan geen woon-werkverkeer voor die rit).
       var hdr = [
         { v: 'Datum', t: 's', s: 1 }, { v: 'Dag', t: 's', s: 1 }, { v: 'Status', t: 's', s: 1 },
-        { v: 'Tijd', t: 's', s: 1 }, { v: 'Ingeklokt', t: 's', s: 1 }, { v: 'Uitgeklokt', t: 's', s: 1 },
+        { v: 'Tijd', t: 's', s: 1 }, { v: 'Starttijd', t: 's', s: 1 }, { v: 'Eindtijd', t: 's', s: 1 },
         { v: 'Werkuren', t: 's', s: 1 }, { v: 'Overuren', t: 's', s: 1 }, { v: 'Totaal uren', t: 's', s: 1 }
       ];
       mobilityTypes.forEach(function (mt) { hdr.push({ v: 'KM ' + mobAbbr(mt), t: 's', s: 1 }); });
-      hdr.push({ v: 'Km totaal', t: 's', s: 1 });
+      hdr.push({ v: 'Km werf', t: 's', s: 1 });
+      hdr.push({ v: 'Km WW', t: 's', s: 1 });
+      hdr.push({ v: 'Rechtstreeks naar werf', t: 's', s: 1 });
+      hdr.push({ v: 'Rechtstreeks naar huis', t: 's', s: 1 });
       hdr.push({ v: 'Fiets', t: 's', s: 1 });
+      var metZaak = (p.tot_wwZaak || 0) > 0.001;   // werkvervoer + auto = auto van de zaak: niet bij de te vergoeden km
+      if (metZaak) hdr.push({ v: 'Km WW auto zaak', t: 's', s: 1 });
       var metAfw = (p.tot_ziekU || 0) + (p.tot_verlofU || 0) > 0.001;   // v421
       if (metAfw) hdr.push({ v: 'Ziek/verlof u', t: 's', s: 1 });
       rows.push(hdr);
 
       var nMob = mobilityTypes.length;
       var colWU = col(7), colOV = col(8), colUT = col(9),
-        kmFirstCol = col(10), kmLastCol = col(9 + nMob), colKmTot = col(10 + nMob), colFiets = col(11 + nMob);
+        kmFirstCol = col(10), kmLastCol = col(9 + nMob), colKmTot = col(10 + nMob), colWW = col(11 + nMob),
+        colRsWerf = col(12 + nMob), colRsHuis = col(13 + nMob), colFiets = col(14 + nMob);
+      var kolNa = 15 + nMob, colZaak = null, colAfw = null;
+      if (metZaak) colZaak = col(kolNa++);
+      if (metAfw) colAfw = col(kolNa++);
       var firstDataRow = 4;
-      var tWU = 0, tOV = 0, tUT = 0, tKm = 0, tFiets = 0;
+      var tWU = 0, tOV = 0, tUT = 0, tKm = 0, tFiets = 0, tWW = 0, tZaak = 0, tRsWerf = 0, tRsHuis = 0;
 
       for (var d = 1; d <= dim; d++) {
         var rd = 3 + d, dt = dateOf(ym, d);
         var dateStr = pad2(dt.getDate()) + '/' + pad2(dt.getMonth() + 1) + '/' + dt.getFullYear();
         var dayName = DAYS_NL[dt.getDay()], wk = isWeekend(dt), cell = p.days[d];
         var styleBase = wk ? 5 : 0;
-        var worked = cell && ABSENCE_CLASSES.indexOf(cell.class) === -1 && Math.abs(cell.hours) > 0.001;
+        var worked = isWorked(cell);
         var row = [
           { v: dateStr, t: 's', s: styleBase },
           { v: dayName, t: 's', s: styleBase },
           { v: cell ? cell.status : '', t: 's', s: styleBase },
           { v: cell ? cell.tijd : '', t: 's', s: styleBase },
-          { v: cell ? cell.ingeklokt : '', t: 's', s: styleBase },
-          { v: cell ? cell.uitgeklokt : '', t: 's', s: styleBase }
+          { v: worked ? (cell.startTijd || '') : '', t: 's', s: styleBase },
+          { v: worked ? (cell.eindTijd || '') : '', t: 's', s: styleBase }
         ];
         var fOver = 'IF(' + colUT + rd + '="","",' + colUT + rd + '-' + colWU + rd + ')';
         if (worked) {
@@ -793,13 +1020,28 @@
           if (km > 0) { row.push({ v: round2(km), t: 'n', s: 2 }); rowKm += km; }
           else row.push({ v: '', t: 's', s: styleBase });
         });
-        if (nMob > 0) {
+        if (worked && cell.kmOntbreekt) row.push({ v: 'geen km ingevuld', t: 's', s: 6 });   // v450 keuze Levi A
+        else if (nMob > 0) {
           row.push({ f: 'IF(SUM(' + kmFirstCol + rd + ':' + kmLastCol + rd + ')=0,"",SUM(' + kmFirstCol + rd + ':' + kmLastCol + rd + '))', t: 'n', s: 6, v: rowKm > 0 ? round2(rowKm) : '' });
         } else row.push({ v: '', t: 's', s: styleBase });
         tKm += rowKm;
+        // Km WW: KM WWV x ritten via het bureau (auto van de zaak apart); KM WWV niet gekend = tekst
+        if (worked && cell.wwBenen > 0 && cell.wwKm == null) row.push({ v: 'KM WWV ontbreekt', t: 's', s: styleBase });
+        else if (worked && !cell.wwZaak && cell.wwKm > 0) { row.push({ v: cell.wwKm, t: 'n', s: 6 }); tWW += cell.wwKm; }
+        else row.push({ v: '', t: 's', s: styleBase });
+        if (worked) {
+          row.push({ v: cell.rsHeen ? 'JA' : 'NEE', t: 's', s: styleBase });
+          row.push({ v: cell.rsTerug ? 'JA' : 'NEE', t: 's', s: styleBase });
+          if (cell.rsHeen) tRsWerf++;
+          if (cell.rsTerug) tRsHuis++;
+        } else { row.push({ v: '', t: 's', s: styleBase }); row.push({ v: '', t: 's', s: styleBase }); }
         var isFiets = cell && cell.fiets;
         if (isFiets) tFiets++;
         row.push({ v: isFiets ? 'X' : '', t: 's', s: styleBase });
+        if (metZaak) {
+          if (worked && cell.wwZaak && cell.wwKm > 0) { row.push({ v: cell.wwKm, t: 'n', s: 2 }); tZaak += cell.wwKm; }
+          else row.push({ v: '', t: 's', s: styleBase });
+        }
         if (metAfw) {
           var afwDag = cell ? round2((cell.afwZiek || 0) + (cell.afwVerlof || 0)) : 0;
           row.push(afwDag > 0 ? { v: afwDag, t: 'n', s: 2 } : { v: '', t: 's', s: styleBase });
@@ -823,9 +1065,12 @@
       });
       if (nMob > 0) totaalRow.push({ f: 'SUM(' + colKmTot + firstDataRow + ':' + colKmTot + lastDataRow + ')', t: 'n', s: 3, v: round2(tKm) });
       else totaalRow.push({ v: round2(tKm), t: 'n', s: 3 });
+      totaalRow.push({ f: 'SUM(' + colWW + firstDataRow + ':' + colWW + lastDataRow + ')', t: 'n', s: 3, v: round1(tWW) });
+      totaalRow.push({ f: 'COUNTIF(' + colRsWerf + firstDataRow + ':' + colRsWerf + lastDataRow + ',"JA")&" dgn"', t: 's', s: 3, v: tRsWerf + ' dgn' });
+      totaalRow.push({ f: 'COUNTIF(' + colRsHuis + firstDataRow + ':' + colRsHuis + lastDataRow + ',"JA")&" dgn"', t: 's', s: 3, v: tRsHuis + ' dgn' });
       totaalRow.push({ f: 'COUNTIF(' + colFiets + firstDataRow + ':' + colFiets + lastDataRow + ',"X")&" dgn"', t: 's', s: 3, v: tFiets + ' dgn' });
+      if (metZaak) totaalRow.push({ f: 'SUM(' + colZaak + firstDataRow + ':' + colZaak + lastDataRow + ')', t: 'n', s: 3, v: round1(tZaak) });
       if (metAfw) {
-        var colAfw = col(12 + nMob);
         totaalRow.push({ f: 'SUM(' + colAfw + firstDataRow + ':' + colAfw + lastDataRow + ')', t: 'n', s: 3, v: round2((p.tot_ziekU || 0) + (p.tot_verlofU || 0)) });
       }
       rows.push(totaalRow);
@@ -852,7 +1097,7 @@
   function renderOverviewHTML(agg) {
     var groups = agg.groups;
     var order = ['Bureau', 'Techniekers', 'Monteurs'];
-    var gtot = { days: 0, wu: 0, ov: 0, ut: 0, cmp: 0, czp: 0, p: 0, ont: 0, late: 0, sick: 0, fiets: 0 };
+    var gtot = { days: 0, wu: 0, ov: 0, ut: 0, cmp: 0, czp: 0, p: 0, ont: 0, late: 0, sick: 0, fiets: 0, ww: 0 };
 
     function empBuckets(p) {
       var cmp = 0, czp = 0, pp = 0;
@@ -880,7 +1125,7 @@
       html += '<div class="ua-group"><div class="ua-group-title">' + escapeHtml(gName) + '</div>';
       html += '<div class="ua-table-wrap"><table class="ua-table"><thead><tr>' +
         '<th class="ua-l">Werknemer</th><th>Dagen</th><th>Werk</th><th>Over</th><th>Totaal</th>' +
-        '<th>KM CMP</th><th>KM CZP</th><th>KM P</th><th>Km tot</th>' +
+        '<th>KM CMP</th><th>KM CZP</th><th>KM P</th><th>Km werf</th><th>Km WW</th>' +
         '<th>Op tijd</th><th>Te laat</th><th>Ziek</th><th>Fiets</th></tr></thead><tbody>';
       list.forEach(function (p) {
         var km = empBuckets(p);
@@ -893,14 +1138,14 @@
           '<td>' + num(p.tot_over) + '</td>' +
           '<td class="ua-strong">' + num(p.tot_tot) + '</td>' +
           '<td>' + num(km.cmp) + '</td><td>' + num(km.czp) + '</td><td>' + num(km.p) + '</td>' +
-          '<td>' + num(kmTot) + '</td>' +
+          '<td>' + num(kmTot) + '</td><td>' + num(p.tot_ww || 0) + '</td>' +
           '<td>' + ont + '</td>' +
           '<td' + (p.count_late ? ' class="ua-warn"' : '') + '>' + p.count_late + '</td>' +
           '<td' + (p.count_sick ? ' class="ua-sick"' : '') + '>' + p.count_sick + '</td>' +
           '<td>' + p.count_fiets + '</td></tr>';
         gtot.days += p.count_days; gtot.wu += p.tot_work; gtot.ov += p.tot_over; gtot.ut += p.tot_tot;
         gtot.cmp += km.cmp; gtot.czp += km.czp; gtot.p += km.p;
-        gtot.ont += ont; gtot.late += p.count_late; gtot.sick += p.count_sick; gtot.fiets += p.count_fiets;
+        gtot.ont += ont; gtot.late += p.count_late; gtot.sick += p.count_sick; gtot.fiets += p.count_fiets; gtot.ww += (p.tot_ww || 0);
       });
       html += '</tbody></table></div></div>';
     });
@@ -909,7 +1154,7 @@
       '<td class="ua-l">TOTAAL</td><td>' + gtot.days + '</td><td>' + num(gtot.wu) + '</td>' +
       '<td>' + num(gtot.ov) + '</td><td class="ua-strong">' + num(gtot.ut) + '</td>' +
       '<td>' + num(gtot.cmp) + '</td><td>' + num(gtot.czp) + '</td><td>' + num(gtot.p) + '</td>' +
-      '<td>' + num(gtot.cmp + gtot.czp + gtot.p) + '</td>' +
+      '<td>' + num(gtot.cmp + gtot.czp + gtot.p) + '</td><td>' + num(gtot.ww) + '</td>' +
       '<td>' + gtot.ont + '</td><td>' + gtot.late + '</td><td>' + gtot.sick + '</td><td>' + gtot.fiets + '</td>' +
       '</tr></tbody></table></div>';
 
