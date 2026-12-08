@@ -14,6 +14,7 @@
 
     const A = {
         host: null, data: null, opts: {}, tab: 'vandaag', zicht: null, st: null,
+        SPELER: 'https://hub.mijnqe.be/academy-video',
 
         // ---------- opstarten ----------
         open(host, opts) {
@@ -157,7 +158,8 @@
             const keuze = '<div class="ac-stand"><button class="' + (stand === 'staand' ? 'aan' : '') + '" data-actie="stand" data-w="staand">▯ Staand</button><button class="' + (stand === 'liggend' ? 'aan' : '') + '" data-actie="stand" data-w="liggend">▭ Liggend</button></div>';
             if (!url) return keuze + '<div class="ac-video ac-videoleeg ' + stand + '"><div>▶</div><span>De video komt hier binnenkort</span></div>';
             const yt = String(url).match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{6,})/);
-            if (yt) return keuze + '<iframe class="ac-video ' + stand + '" src="https://www.youtube-nocookie.com/embed/' + yt[1] + '?rel=0&modestbranding=1&playsinline=1' + (start ? '&start=' + start : '') + '" title="Video van Pit" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen frameborder="0"></iframe>';
+            // v455: via de speler op de hub (https), want vanuit de app (file://) weigert YouTube de insluiting (Error 153: geen Referer)
+            if (yt) return keuze + '<iframe class="ac-video ' + stand + '" src="' + A.SPELER + '?v=' + yt[1] + (start ? '&start=' + start : '') + '" title="Video van Pit" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen frameborder="0"></iframe>';
             return keuze + '<video class="ac-video ' + stand + '" controls preload="metadata" playsinline src="' + esc(url) + (start != null ? '#t=' + start : '') + '"></video>';
         },
         a_stand(d) { this.st.stand = d.w; this._bewaar(); this._houdPlek(); },

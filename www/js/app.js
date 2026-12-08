@@ -280,26 +280,16 @@ const app = {
             try { localStorage.removeItem('qe_pending_payments'); } catch (e) {}
             localStorage.setItem('qe_pending_cleanup_v2', '1');
         }
-        // v79: Force logout bij OTA update — versie-detectie in JS zelf.
-        // Dit werkt onafhankelijk van MainActivity.java (zodat ook v78-gebruikers
-        // die de OTA naar v79 ontvangen direct uitgelogd worden, zonder APK-rebuild).
-        // We vergelijken de huidige versie met de laatst gezien versie in localStorage.
-        // Mismatch → qe_user wissen vóór de auth-check, zodat showLogin() opkomt.
+        // v79 meldde iedereen af bij elke nieuwe versie. v457 (vraag Levi 8 dec 2026: "uit de app gesmeten en opnieuw
+        // inloggen"): NIET meer. Je blijft aangemeld; de rechten komen bij het opstarten toch vers van de Worker
+        // (RobawsAPI.verversAppRechten). Alleen de versie onthouden voor "Wat is er nieuw?".
         try {
             const verRes = await fetch('version.json?_=' + Date.now());
             const verJson = await verRes.json();
             const currentVer = String(verJson.version || '');
             const lastVer = localStorage.getItem('qe_last_seen_version');
-            const hasUser = !!localStorage.getItem('qe_user');
-            if (currentVer && hasUser && (lastVer == null || lastVer !== currentVer)) {
-                console.log('[App] OTA update gedetecteerd (v' + lastVer + ' → v' + currentVer + ') — forced logout');
-                try { localStorage.removeItem('qe_user'); } catch(_) {}
-                // v205: ook de test-rol-override wissen. Die bleef voorheen
-                // staan na een forced logout — wie daarna inlogde erfde de
-                // rol van de vorige gebruiker (bv. technieker vast in
-                // monteur-modus). woData e.d. blijven BEWUST staan zodat
-                // dezelfde gebruiker na de update kan verderwerken.
-                try { localStorage.removeItem('qe_active_role_override'); } catch(_) {}
+            if (currentVer && lastVer && lastVer !== currentVer) {
+                console.log('[App] nieuwe versie (v' + lastVer + ' → v' + currentVer + ') — je blijft aangemeld');
             }
             // v428: de versie van vóór de update onthouden: "Wat is er nieuw?" toont wat er sindsdien veranderde aan wie
             // op dit toestel nog niets zag (qe_nieuw_gezien_<fiche> bestaat dan nog niet)
@@ -1163,6 +1153,31 @@ const app = {
         setStatus('Controleren op updates...');
 
         try {
+            // 0. (v456 + APK 1.253) Eerst de app zelf: staat er een nieuwere APK klaar, dan meteen installeren.
+            //    De app sluit even en gaat vanzelf weer open (ApkBijwerker). De nieuwe APK brengt de www mee.
+            //    Geen nieuwe APK, niet aangemeld of geen verbinding: gewoon verder met de www zoals vroeger.
+            if (window.QENative && QENative.versie() >= 9) {
+                const z = await QENative.apkUpdateZoek();
+                if (z && z.ok && z.nieuw > 0) {
+                    setStatus('Nieuwe versie van de app gevonden (' + (z.naam || z.nieuw) + '). Downloaden...', 'var(--qe-green)');
+                    if (btn) btn.textContent = 'Bijwerken...';
+                    const r = await QENative.apkUpdateNu();
+                    if (r && r.ok) {
+                        setStatus('Installeren... De app sluit even en gaat daarna vanzelf weer open. Gaat ze niet open? Tik op de melding of open de app opnieuw.', 'var(--qe-green)');
+                        setTimeout(() => {
+                            setStatus('Het installeren duurt lang. Sluit de app en open ze opnieuw.', '#c62828');
+                            reEnable();
+                        }, 90000);
+                        return;  // knop uit laten tot de app herstart
+                    }
+                    setStatus((r && r.fout === 'parkeren')
+                        ? 'Er loopt nog een parkeersessie. Stop eerst het parkeren en probeer dan opnieuw.'
+                        : 'De nieuwe versie installeren lukte nu niet. Ze komt later vanzelf, als de app dicht is.', '#c62828');
+                    reEnable();
+                    return;
+                }
+            }
+
             // 1. Lokale versie (van de draaiende www)
             let localVer = 0;
             try {
@@ -1184,7 +1199,10 @@ const app = {
             // 3. Vergelijken + eerlijke feedback
             if (remoteVer > localVer) {
                 if (window.QEBridge && QEBridge.checkForUpdate) {
-                    setStatus('Update v' + remoteVer + ' gevonden — downloaden... De app herstart zo dadelijk vanzelf.', 'var(--qe-green)');
+                    // v457 + APK 1.255 (brug 10): de app herlaadt zich, zonder afsluiten en zonder afmelden
+                    const stil = !!(window.QENative && QENative.versie() >= 10);
+                    setStatus(stil ? 'Update v' + remoteVer + ' gevonden. Downloaden... De app laadt zo dadelijk opnieuw. Je blijft aangemeld.'
+                                   : 'Update v' + remoteVer + ' gevonden — downloaden... De app herstart zo dadelijk vanzelf.', 'var(--qe-green)');
                     QEBridge.checkForUpdate();
                     // Vangnet: als de app na 60 s nog leeft, is de native
                     // install blijven hangen — zeg dat eerlijk.
@@ -2711,6 +2729,7 @@ const app = {
             screenReken: 'Rekenmachine',  // v408
             screenMeldingen: 'Meldingen',  // v428
             screenVrijdagmuziek: 'Vrijdagmuziekje',  // v436
+            screenParkeren: 'Parkeren',  // v455
             screenMagazijn: 'Magazijn',  // v429
             screenProjecten: 'Projecten',  // v391
             screenProjectDetail: 'Project',  // v391
@@ -2732,7 +2751,7 @@ const app = {
         // Geen back-button op hoofdschermen EN op betaalschermen (factuur is al aangemaakt, mag niet herhaald worden)
         // v391: Aanvragen is een compartiment van Organisatie — alleen wie geen hub
         // heeft (monteur/technieker) krijgt het als hoofdscherm zonder terugknop.
-        const noBackScreens = ['screenPlanning', 'screenUitgevoerd', 'screenOrganisatie', 'screenLogistiek', 'screenClock', 'screenPayment', 'screenOverschrijving'];   // v395: + Logistiek (onderbalk-tab)
+        const noBackScreens = ['screenPlanning', 'screenUitgevoerd', 'screenOrganisatie', 'screenClock', 'screenPayment', 'screenOverschrijving'];   // v395: + Logistiek (onderbalk-tab)
         // v408: de Organisatie-hub bestaat nu voor iedereen (Aanvragen + Rekenmachine), dus Aanvragen krijgt altijd een terugknop
         backBtn.classList.toggle('visible', !noBackScreens.includes(screenId));
 
@@ -2754,6 +2773,7 @@ const app = {
         if (screenId === 'screenReken') this.loadReken();   // v408
         if (screenId === 'screenAcademy') this.loadAcademy();   // v453
         if (screenId === 'screenMeldingen') this.loadMeldingen();   // v428
+        if (screenId === 'screenPlanning' && window.QEParkeren) { try { QEParkeren.knop(); QEParkeren.controleerApk(); } catch (_) {} }   // v455
         if (screenId === 'screenVrijdagmuziek') this.loadVrijdagmuziek();   // v436
         else if (this._vmzProef) this._vmzProefStop();
         if (screenId === 'screenProjecten') this.loadProjecten();
@@ -11092,10 +11112,11 @@ const app = {
 
     /** v395: onderbalk + open Logistiek-scherm volgens de toegangsrechten. */
     _pasNavRechtenToe() {
-        try { const na = document.getElementById('navAcademy'); if (na) na.style.display = this._academyMag() ? '' : 'none'; if (this.currentScreen === 'screenAcademy' && !this._academyMag()) this.navigate('screenPlanning', false); } catch (_e) {}
+        // v456: Academy en Logistiek zijn kaarten bovenaan Organisatie (niet meer in de onderbalk)
+        try { const na = document.getElementById('orgKaartAcademy'); if (na) na.style.display = this._academyMag() ? '' : 'none'; if (this.currentScreen === 'screenAcademy' && !this._academyMag()) this.navigate('screenPlanning', false); } catch (_e) {}
         try {
             const delen = RobawsAPI.mijnLogistiekDelen();
-            const nl = document.getElementById('navLogistiek');
+            const nl = document.getElementById('orgKaartLogistiek');
             if (nl) nl.style.display = delen.length ? '' : 'none';
             const LOG = { screenVoertuigen: ['voertuigen', 'mijnvoertuig'], screenGereedschap: ['gereedschap'], screenNfcTags: ['voertuigen', 'gereedschap'], screenGasflessen: ['gasflessen'], screenBudget: ['budget'], screenMagazijn: ['magazijn'], screenToestellen: ['toestellen', 'mijntoestel'] };
             if (this.currentScreen === 'screenLogistiek') {
@@ -26953,17 +26974,41 @@ const app = {
     async loadAcademy() {
         const host = document.getElementById('academyHost');
         if (!host) return;
-        if (!window.QEAcademy || !window.QEAcademyData) {
+        if (!window.QEAcademy || !window.QEAcademyLaden || !this._academyMee) {
             host.innerHTML = '<div class="card" style="margin:16px;text-align:center">De Academy laden…</div>';
-            try { await this._rkScript('js/academy-data.js'); await this._rkScript('js/academy.js'); }
+            try {
+                if (!window.QEAcademyData) await this._rkScript('js/academy-data.js');
+                if (!window.QEAcademyLaden) await this._rkScript('js/academy-laden.js');
+                if (!window.QEAcademy) await this._rkScript('js/academy.js');
+                // v454: de inhoud komt online van de leersite; meegeleverd = terugval, kopie op de gsm = zonder internet
+                this._academyMee = window.QEAcademyData;
+                window.QEAcademyData = window.QEAcademyLaden.kies(this._academyMee, localStorage);
+            }
             catch (_e) { host.innerHTML = '<div class="card" style="margin:16px">De Academy kon niet laden. Controleer je verbinding en probeer opnieuw.</div>'; return; }
         }
         const u = this.currentUser || {};
-        window.QEAcademy.open(host, {
+        const opts = {
             emp: String(u.robawsEmployeeId || u.email || 'x'),
             naam: u.name || u.naam || '',
-            api: (pad, opts) => this._academyApi(pad, opts),
-        });
+            api: (pad, o) => this._academyApi(pad, o),
+        };
+        window.QEAcademy.open(host, opts);
+        this._academyBijwerken(host, opts);
+    },
+    // v454: nieuwere inhoud van academy.mijnqe.be ophalen (zonder push). Staat de collega op Vandaag, dan meteen
+    // tonen; anders pas bij het volgende openen (niets springt weg, geen tabblad wisselt).
+    async _academyBijwerken(host, opts) {
+        if (this._academyBijBezig || !window.QEAcademyLaden) return;
+        this._academyBijBezig = true;
+        try {
+            const haal = (url) => RobawsAPI._fetchWithTimeout(url, { cache: 'no-cache' }, 20000);
+            const d = await window.QEAcademyLaden.bijwerken(window.QEAcademyData, haal, localStorage);
+            if (!d) return;
+            window.QEAcademyData = d;
+            const A = window.QEAcademy;
+            if (A && !A.zicht && A.tab === 'vandaag' && this.currentScreen === 'screenAcademy' && A.host === host) { A.data = d; A.render(); }
+        } catch (_e) { /* zonder verbinding: de vorige inhoud blijft */ }
+        finally { this._academyBijBezig = false; }
     },
     async _academyApi(pad, opts) {
         const s = RobawsAPI.sessieLees();
@@ -27038,6 +27083,7 @@ const app = {
 
     loadOrganisatie() {
         try { this._refreshAanvraagGoedkeurCount(); } catch (_e) {}
+        try { this._pasNavRechtenToe(); } catch (_e) {}   // v456: kaarten Logistiek + Academy bovenaan
         // v408: Projecten-kaart alleen voor bureel met het recht (de hub is nu voor iedereen)
         const mag = this._orgMagProjecten();
         const kp = document.getElementById('orgKaartProjecten');

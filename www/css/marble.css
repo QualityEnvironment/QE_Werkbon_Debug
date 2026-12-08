@@ -1525,3 +1525,44 @@ body.dark-mode .vmz-keuze input, body.dark-mode .vmz-datum select { color-scheme
 /* v438: een weekenddag in de datumbalk (alleen als er iets gepland staat) */
 .date-chip.weekend .d-day, .date-chip.weekend .d-label { color: var(--amber2); }
 .date-chip.weekend.active .d-day, .date-chip.weekend.active .d-label { color: var(--ink); }
+
+/* ===== v455: Parkeren met sms naar 4411 (js/parkeren.js) ===== */
+.park-fab { position: fixed; left: 16px; bottom: calc(var(--nav-h, 64px) + var(--safe-bottom, 0px) + 16px); z-index: 30; width: 62px; height: 62px; border-radius: 50%; border: 0;
+  background: #2563A8; color: #fff; font-family: var(--font); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
+  box-shadow: 0 6px 18px rgba(37,99,168,.38); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.park-fab b { font-size: 28px; font-weight: 700; }
+.park-fab small { font-size: 12px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.park-fab.loopt { background: var(--red2); box-shadow: 0 6px 18px rgba(180,55,47,.38); }
+.park-fab.loopt b { font-size: 20px; }
+.park-fab:active { transform: scale(.96); }
+#screenParkeren { padding-bottom: 24px; }
+#parkInhoud { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
+.park-titel { font-size: 24px; font-weight: 400; letter-spacing: -.5px; color: var(--ink); }
+.park-midden { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 48px 8px; text-align: center; }
+.park-draai { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--l1); border-top-color: #2563A8; animation: parkDraai 0.9s linear infinite; }
+@keyframes parkDraai { to { transform: rotate(360deg); } }
+.park-uitleg { font-size: 15px; line-height: 1.45; color: var(--txt2); }
+.park-code-blok { text-align: center; padding: 18px 8px 10px; background: var(--card); border: 1px solid var(--cb); border-radius: var(--r-md); box-shadow: var(--shadow-md); }
+.park-lbl { font-size: 12px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--g1); }
+.park-code { font-size: 60px; font-weight: 500; letter-spacing: -1px; color: var(--ink); line-height: 1.1; margin: 4px 0; }
+.park-timer { font-size: 52px; font-weight: 400; letter-spacing: -1px; color: var(--ink); font-variant-numeric: tabular-nums; margin: 6px 0 2px; }
+.park-info { font-size: 14px; color: var(--txt2); display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.park-bol { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.park-klein { font-size: 12.5px; line-height: 1.4; color: var(--g1); margin-top: 2px; }
+.park-klein.groen { color: var(--green2); }
+.park-veld { background: var(--card); border: 1px solid var(--cb); border-radius: var(--r-md); padding: 10px 12px; }
+.park-invoer { width: 100%; box-sizing: border-box; margin-top: 6px; border: 1.5px solid var(--b2); border-radius: var(--r-sm); padding: 11px 12px; font: 500 22px var(--font); letter-spacing: 1px;
+  text-transform: uppercase; color: var(--ink); background: var(--card); }
+.park-invoer:focus { outline: none; border-color: var(--ink); }
+.park-vink { display: flex; gap: 12px; align-items: flex-start; background: var(--gwash); border-radius: var(--r-md); padding: 12px 14px; cursor: pointer; }
+.park-vink input { width: 24px; height: 24px; margin: 1px 0 0; accent-color: var(--green2); flex: none; }
+.park-vink b { display: block; font-size: 15px; font-weight: 600; color: var(--ink); }
+.park-vink small { display: block; font-size: 12.5px; color: var(--txt2); margin-top: 2px; line-height: 1.35; }
+.park-vink.uit { background: var(--wash); opacity: .8; cursor: default; }
+.park-auto-aan { background: var(--gwash); color: var(--green2); border-radius: var(--r-md); padding: 11px 14px; font-size: 14px; font-weight: 500; text-align: center; }
+.park-groot { width: 100%; border: 0; border-radius: var(--r-md); padding: 16px; font: 600 17px var(--font); cursor: pointer; }
+.park-groot.go { background: var(--btn); color: var(--btnfg); }
+.park-groot.stop { background: var(--red2); color: #fff; }
+.park-groot.zacht { background: var(--wash); color: var(--ink); font-weight: 500; font-size: 15px; padding: 13px; }
+.park-groot:disabled { opacity: .5; }
+.park-link { background: none; border: 0; color: var(--g1); font: 400 14px var(--font); text-decoration: underline; padding: 6px; cursor: pointer; }

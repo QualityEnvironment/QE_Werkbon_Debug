@@ -985,6 +985,27 @@
 <div class="screen" id="screenAcademy"><div id="academyHost"></div></div>
 
 <div class="screen" id="screenOrganisatie">
+    <!-- v456: Logistiek en Academy staan niet meer in de onderbalk (te krap), maar bovenaan Organisatie (app._pasNavRechtenToe) -->
+    <div class="card card-clickable org-kaart" id="orgKaartLogistiek" onclick="app.openLogistiek()" style="display:none">
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:26px;height:26px;flex-shrink:0">
+            <rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 5v3h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>
+        </svg>
+        <div style="flex:1;min-width:0">
+            <div class="org-kaart-t">Logistiek</div>
+            <div class="org-kaart-s">Voertuigen, gereedschap, gasflessen en het magazijn</div>
+        </div>
+        <span class="org-pijl">→</span>
+    </div>
+    <div class="card card-clickable org-kaart" id="orgKaartAcademy" onclick="app.openAcademy()" style="display:none">
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:26px;height:26px;flex-shrink:0">
+            <path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/><path d="M22 9v6"/>
+        </svg>
+        <div style="flex:1;min-width:0">
+            <div class="org-kaart-t">Academy</div>
+            <div class="org-kaart-s">Leren met de video's en de cursus</div>
+        </div>
+        <span class="org-pijl">→</span>
+    </div>
     <div class="card card-clickable org-kaart" onclick="app.navigate('screenAanvragen', true)">
         <svg viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:26px;height:26px;flex-shrink:0">
             <path d="M4 5h16M4 12h16M4 19h10"/><circle cx="19" cy="19" r="2"/>
@@ -1070,6 +1091,11 @@
 </div>
 
 <!-- ========== SCREEN: VRIJDAGMUZIEKJE (v436 + Worker v566; alleen het bureel, ontwerp A) ========== -->
+<!-- v455: Parkeren met sms naar 4411 (inhoud getekend door js/parkeren.js; P-knop links onder op het startscherm) -->
+<div class="screen" id="screenParkeren">
+    <div id="parkInhoud"></div>
+</div>
+
 <div class="screen" id="screenVrijdagmuziek">
     <div id="vmzHost"><div class="spinner"></div></div>
     <input type="file" id="vmzBestand" accept="audio/mpeg,.mp3" style="display:none" onchange="app._vmzOplaad(this)">
@@ -2006,24 +2032,10 @@
         </svg>
         Klaar
     </button>
-    <button class="nav-item" data-screen="screenLogistiek" id="navLogistiek" style="display:none"
-        data-screens="screenVoertuigen,screenGereedschap,screenNfcTags,screenGasflessen,screenBudget,screenMagazijn"
-        onclick="app.openLogistiek()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 5v3h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>
-        </svg>
-        Logistiek
-    </button>
-    <!-- v453: QE Academy (voorlopig alleen voor ACADEMY_TOEGANG in app.js) -->
-    <button class="nav-item" data-screen="screenAcademy" id="navAcademy" style="display:none" onclick="app.openAcademy()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/><path d="M22 9v6"/>
-        </svg>
-        Academy
-    </button>
+    <!-- v456: Logistiek en Academy zijn kaarten bovenaan Organisatie geworden (de onderbalk werd te krap) -->
     <!-- v391: "Aanvragen" is een compartiment van het onderdeel Organisatie geworden -->
     <button class="nav-item" data-screen="screenOrganisatie" id="navOrganisatie"
-        data-screens="screenAanvragen,screenVerlofDetail,screenGoedkeuren,screenFactuurDetail,screenMaterieelDetail,screenMaterieelAanvragen,screenProjecten,screenProjectDetail,screenDagplanningNieuw,screenReken,screenMeldingen,screenVrijdagmuziek"
+        data-screens="screenLogistiek,screenVoertuigen,screenGereedschap,screenNfcTags,screenGasflessen,screenBudget,screenMagazijn,screenToestellen,screenAcademy,screenAanvragen,screenVerlofDetail,screenGoedkeuren,screenFactuurDetail,screenMaterieelDetail,screenMaterieelAanvragen,screenProjecten,screenProjectDetail,screenDagplanningNieuw,screenReken,screenMeldingen,screenVrijdagmuziek"
         onclick="app.openOrganisatie()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
@@ -2247,6 +2259,7 @@
 <script src="js/nieuw.js"></script>
 <script src="js/qe-native.js"></script>
 <script src="js/app.js"></script>
+<script src="js/parkeren.js"></script>
 <!-- Marble UI-runtime (tutorial, wipe, loader, overgangen) — NA app.js laden -->
 <script src="js/marble-ui.js"></script>
 <script>

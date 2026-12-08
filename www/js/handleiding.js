@@ -134,7 +134,7 @@
 
     // v429: het magazijn op de gsm (de stock scannen). Verschijnt pas in de app als de stock in gebruik is.
     { slug: 'magazijn', deel: 'Jouw werkdag', kick: 'In het magazijn', titel: 'Het magazijn: scannen', lead: 'Scan wat je meeneemt, wat bijna op is, wat er geleverd is of wat er in een vak ligt.', scherm: 'screenLogistiek', blokken: [
-        { t: 'stap', n: 1, h: 'Tik onderaan op <b>Logistiek</b> en dan op <b>Magazijn</b>. Kies bovenaan wat je doet: <b>Bijbestellen</b>, <b>Meenemen</b>, <b>Ontvangen</b> of <b>Tellen</b>.' },
+        { t: 'stap', n: 1, h: 'Tik onderaan op <b>Organisatie</b>, dan bovenaan op <b>Logistiek</b> en dan op <b>Magazijn</b>. Kies bovenaan wat je doet: <b>Bijbestellen</b>, <b>Meenemen</b>, <b>Ontvangen</b> of <b>Tellen</b>.' },
         { t: 'stap', n: 2, h: 'De camera blijft open. Richt ze op het etiket van het vak of op de streepjescode van de doos. Elk artikel komt in de lijst. Scan je hetzelfde nog eens, dan telt het er een bij.' },
         { t: 'stap', n: 3, h: 'Klopt het aantal niet? Tik op <b>−</b> of <b>+</b>, of tik op het getal en typ het juiste aantal.' },
         { t: 'stap', n: 4, h: 'Neem je materiaal mee? Kies bovenaan <b>naar welke werf</b> het gaat. Staat je werf er niet bij, tik dan op <b>Andere werf</b>.' },

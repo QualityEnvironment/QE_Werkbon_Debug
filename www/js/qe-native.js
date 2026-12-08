@@ -88,6 +88,8 @@
 
         /* andere apps */
         openUrl: function (url) { return roep('openUrl', [url], 15000); },
+        /* v455 + APK 1.250: de sms naar 4411 zelf versturen (alleen 4411, alleen 'Q' of '<zone> <plaat>'); fout 'onzeker' = geen antwoord binnen 45 s */
+        stuurParkeerSms: function (tekst) { return roep('stuurParkeerSms', [tekst], 50000); },
         openIntent: function (o) { return roep('openIntent', [JSON.stringify(o || {})], 15000); },
         navigeer: function (bestemming) { return roep('navigeer', [bestemming || ''], 15000); },
         agendaOpenen: function (o) { return roep('agendaOpenen', [JSON.stringify(o || {})], 15000); },
@@ -100,6 +102,10 @@
         printPdf: function (b64, naam) { return roep('printPdf', [b64, naam || 'document.pdf'], 30000); },
         download: function (url, naam) { return roep('downloadUrl', [url, naam || ''], 15000); },
         installeerApk: function (url) { return roep('installeerApk', [url || ''], 600000); },
+        /* v456 + APK 1.253: de knop Controleren werkt de APK meteen bij.
+           zoek → {ok, huidig, nieuw (0 = geen), naam, grootte}; nu → {ok} = installeren loopt (de app sluit even), of {ok:false, fout} */
+        apkUpdateZoek: function () { return roep('apkUpdateZoek', [], 30000); },
+        apkUpdateNu: function () { return roep('apkUpdateNu', [], 300000); },
 
         /* toestel */
         kopieer: function (tekst) { return !!direct('kopieer', [String(tekst == null ? '' : tekst)], false); },
