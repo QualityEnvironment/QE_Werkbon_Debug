@@ -14,6 +14,9 @@
 (function (root) {
     'use strict';
     var LIJST = [
+        { v: 458, datum: '2026-12-08', items: [
+            { s: 'opgelost', rol: ['bureel'], titel: 'Ook personenwagens bij de voertuigen', tekst: 'Een auto die in Robaws als personenwagen staat, zie je nu ook in Logistiek bij de voertuigen. Ook een privéauto zonder nummerplaat. Je kan er een NFC-tag aan koppelen. Die tag is een klok-tag, net zoals in een camionet.' }
+        ] },
         { v: 457, datum: '2026-12-08', items: [
             { s: 'beter', titel: 'Bijwerken zonder opnieuw aan te melden', tekst: 'Na een update moet je niet meer opnieuw aanmelden. De app wordt nu stil bijgewerkt en gooit je er niet meer uit. Is er een nieuwe versie van de hele app, dan krijg je een melding. Tik erop: de app sluit even en gaat vanzelf weer open.' },
         ] },

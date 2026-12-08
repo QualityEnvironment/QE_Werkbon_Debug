@@ -11093,7 +11093,17 @@ const app = {
     // brand, chauffeur in assignedEmployeeId, datums in extravelden
     // "Laatste keuring" / "Keuring geldig tot" (DATE).
     // =========================================================
-    _isVoertuig(m) { return /\d-[A-Z]{2,3}-\d{2,3}/i.test(String(m.name || '')); },
+    // v458 (vraag Levi 8 dec 2026: "ik heb in robaws brent zijn auto toegevoegd als prive auto zodat ik een nfc tag kan toewijzen
+    // maar hij komt er niet tussen"): een voertuig = een nummerplaat in de naam OF Type "1. Bestelwagens"/"2. Personenwagens"
+    // (dezelfde regel als de klok-camionetten in RobawsAPI.getNfcTagConfig en klokVoertuigen). Zo staat ook een privéauto
+    // zonder nummerplaat (bv. "Brent Privé") bij de voertuigen en krijgt hij een klok-tag, nooit een materieel-tag.
+    _isVoertuig(m) {
+        if (!m) return false;
+        if (/\d-[A-Z]{2,3}-\d{2,3}/i.test(String(m.name || ''))) return true;
+        const t = m.extraFields && m.extraFields['Type'];
+        const typeVal = t ? String(t.stringValue ?? t.value ?? '') : '';
+        return /^(1|2)\./.test(typeVal.trim());
+    },
 
     _keuringVeld(m, naam) {
         const f = m.extraFields && m.extraFields[naam];
