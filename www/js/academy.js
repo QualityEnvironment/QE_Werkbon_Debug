@@ -95,7 +95,11 @@
 
         // ---------- tabblad Vandaag = rustige homepage (keuze Levi 9 dec 2026, ontwerp 1/A van de leersite) ----------
         // Pit zegt dag, één kaart met het volgende stuk en één knop, daaronder drie rustige regels; geen cijfers. Leren pas na een klik.
-        _stukMin(s) { const w = String(s.uitleg || '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length; return Math.max(2, Math.round((Number(s.video) || 0) / 60 + w / 150)); },
+        _stukMin(a, s) { // gelijk aan stukMin(a, s) in de leersite en de hub: s.video = beginpunt in de film, niet de lengte
+            const w = String(s.uitleg || '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length; let film = 0;
+            if (s.video != null) { const na = a.stukken.slice(a.stukken.indexOf(s) + 1).find((y) => y.video != null); const eind = na ? na.video : (a.videoSamen || a.duur || s.video); film = Math.max(0, eind - s.video); }
+            return Math.max(2, Math.round(film / 60 + w / 150));
+        },
         t_vandaag() {
             const naam = (this.opts.naam || '').split(' ')[0] || 'collega';
             const alle = this.alleStukken(); const laatst = this.st.laatst && this._zoekStuk(this.st.laatst);
@@ -103,7 +107,7 @@
             const begonnen = Object.keys(this.st.klaar).length > 0 || !!laatst;
             let html = '<div class="ac-hgroet"><img src="assets/academy/pit.png" alt="Pit"><div><b>Dag ' + esc(naam) + '!</b><span>Fijn dat je er bent. Neem rustig de tijd.</span></div></div>';
             if (x) html += '<div class="card ac-hverder"><div class="ac-label o">' + (begonnen ? 'VERDER LEREN' : 'BEGIN HIER') + '</div><b class="ac-htitel">' + esc(x.s.titel) + '</b>'
-                + '<div class="ac-klein">Aflevering ' + x.a.afl + ' · ' + esc(x.a.titel) + ' · ongeveer ' + this._stukMin(x.s) + ' minuten</div>'
+                + '<div class="ac-klein">Aflevering ' + x.a.afl + ' · ' + esc(x.a.titel) + ' · ongeveer ' + this._stukMin(x.a, x.s) + ' minuten</div>'
                 + '<button class="btn btn-primary ac-knop-o ac-hgroot" data-actie="stuk" data-id="' + this.stukId(x.a, x.s) + '">' + (begonnen ? 'Ga verder' : 'Begin') + '</button></div>';
             else html += '<div class="card ac-hverder"><div class="ac-label o">ALLES GELEZEN</div><b class="ac-htitel">Je hebt alle stukken klaar</b><div class="ac-klein">Knap werk. Nieuwe stukken komen er met elke nieuwe aflevering.</div></div>';
             const regel = (tab, ico, t, k) => '<li><button data-tab="' + tab + '"><span class="ac-hico">' + ico + '</span><span class="ac-htxt">' + t + '<small>' + k + '</small></span><span class="ac-pijl">›</span></button></li>';
