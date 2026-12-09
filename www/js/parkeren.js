@@ -114,12 +114,32 @@
         staat.zone = res[0].zone || null;
         staat.reden = res[0].reden || '';
         staat.cam = res[1] || {};
-        staat.plaat = (staat.cam && staat.cam.plaat) || eigenPlaat() || '';
-        staat.autoStop = kanAutoStop() && !!(staat.cam && staat.cam.bron === 'tracking' && staat.cam.plek);
+        // v464 (vraag Levi 9 dec 2026): de standaard nummerplaat uit Profiel > Instellingen gaat voor.
+        // Volgorde: standaard > camionet naast je (tracking) > jouw camionet (naam) > de laatst gebruikte.
+        var std = standaardPlaat();
+        staat.plaat = std || (staat.cam && staat.cam.plaat) || eigenPlaat() || '';
+        staat.plaatBron = std ? 'standaard' : (staat.cam && staat.cam.plaat ? staat.cam.bron : '');
+        staat.autoStop = kanAutoStop() && camIsPlaat();
         staat.stap = staat.zone && staat.zone.sms ? 'klaar' : 'code';
         teken();
     }
     function eigenPlaat() { try { return localStorage.getItem('qe_parkeren_plaat') || ''; } catch (e) { return ''; } }
+    // v464: standaard nummerplaat (Profiel > Instellingen, per toestel)
+    var STD = 'qe_parkeren_standaard';
+    function standaardPlaat() { try { return localStorage.getItem(STD) || ''; } catch (e) { return ''; } }
+    // '' = wissen → { ok: true, plaat: '' }; anders 5-10 letters/cijfers → { ok, plaat } of { ok: false }
+    function zetStandaard(v) {
+        var p = kaal(v);
+        if (!p) { try { localStorage.removeItem(STD); } catch (e) {} return { ok: true, plaat: '' }; }
+        if (p.length < 5 || p.length > 10 || !/[0-9]/.test(p) || !/[A-Z]/.test(p)) return { ok: false, plaat: p };
+        try { localStorage.setItem(STD, p); } catch (e) { return { ok: false, plaat: p }; }
+        return { ok: true, plaat: p };
+    }
+    // "Stop bij vertrek" kijkt naar de camionet van de tracking: alleen als die de gekozen nummerplaat heeft
+    function camIsPlaat() {
+        var c = staat.cam || {};
+        return c.bron === 'tracking' && !!c.plek && !!c.plaat && kaal(c.plaat) === kaal(staat.plaat);
+    }
 
     function teken() {
         knop();
@@ -144,7 +164,7 @@
             if (!p) { staat.stap = 'zoeken'; zoek(); return; }
             h = '<div class="park-code-blok"><div class="park-lbl">Geparkeerd in ' + esc(p.code) + ' sinds ' + esc(uur(p.sinds)) + '</div>'
                 + '<div class="park-timer" id="parkTimer">' + esc(duur(p.sinds)) + '</div>'
-                + '<div class="park-info">' + esc(p.plaat ? 'Camionet ' + (p.toon || p.plaat) : '') + '</div></div>'
+                + '<div class="park-info">' + esc(p.plaat ? 'Nummerplaat ' + (p.toon || p.plaat) : '') + '</div></div>'
                 + (p.autoStop ? '<div class="park-auto-aan">✓ Stopt vanzelf als je camionet vertrekt.</div>' : '')
                 + '<button class="park-groot stop" data-a="stop">Stop parkeren</button>'
                 + '<button class="park-groot zacht" data-a="sluit">Verder werken</button>'
@@ -158,6 +178,11 @@
         if (inv) inv.oninput = function () { staat.handCode = inv.value; };
         var pl = d.querySelector('#parkPlaat');
         if (pl) pl.oninput = function () { staat.plaat = pl.value; };
+        if (pl) pl.onchange = function () {
+            // andere nummerplaat dan de camionet van de tracking = "Stop bij vertrek" kan niet (en omgekeerd)
+            var v = d.querySelector('#parkAuto'), m = kanAutoStop() && camIsPlaat();
+            if (v && v.disabled === m) { staat.autoStop = m; teken(); }
+        };
         if (staat.stap === 'loopt') loopTimer(); else stopTimer();
     }
 
@@ -191,23 +216,27 @@
     }
     function blokPlaat() {
         var c = staat.cam || {};
-        var bron = c.bron === 'tracking' ? '✓ Camionet gevonden met de tracking: staat ' + (c.afstand || 0) + ' m van je.'
+        var anderCam = staat.plaatBron === 'standaard' && c.bron === 'tracking' && c.plaat && kaal(c.plaat) !== kaal(staat.plaat);
+        var bron = staat.plaatBron === 'standaard' ? 'Je standaard nummerplaat uit je profiel. Andere wagen? Pas ze hier aan.'
+            : c.bron === 'tracking' ? '✓ Camionet gevonden met de tracking: staat ' + (c.afstand || 0) + ' m van je.'
             : c.bron === 'naam' ? 'Jouw camionet volgens de tracking. Klopt het niet? Pas de nummerplaat aan.'
             : 'Typ de nummerplaat van je wagen.';
         return '<div class="park-veld"><div class="park-lbl">Nummerplaat</div>'
             + '<input id="parkPlaat" class="park-invoer" autocapitalize="characters" autocomplete="off" placeholder="bv. 1ABC234" value="' + esc(staat.plaat) + '"></div>'
-            + '<div class="park-klein' + (c.bron === 'tracking' ? ' groen' : '') + '">' + esc(bron) + '</div>';
+            + '<div class="park-klein' + (staat.plaatBron === 'tracking' ? ' groen' : '') + '">' + esc(bron) + '</div>'
+            + (anderCam ? '<button class="park-link" data-a="camionet">Camionet ' + esc(c.plaat) + ' staat ' + (c.afstand || 0) + ' m van je. Die gebruiken?</button>' : '');
     }
     function blokAuto() {
-        var kan = kanAutoStop(), tr = !!(staat.cam && staat.cam.bron === 'tracking' && staat.cam.plek);
-        var reden = !kan ? 'Werkt vanaf app-versie 1.250.' : !tr ? 'Alleen als de tracking je camionet naast je vindt.' : 'De app stuurt zelf "Q" naar 4411 als je camionet wegrijdt.';
+        var kan = kanAutoStop(), tr = camIsPlaat();
+        var reden = !kan ? 'Werkt vanaf app-versie 1.250.' : !tr && staat.cam && staat.cam.bron === 'tracking' ? 'Alleen met de nummerplaat van de camionet naast je.' : !tr ? 'Alleen als de tracking je camionet naast je vindt.' : 'De app stuurt zelf "Q" naar 4411 als je camionet wegrijdt.';
         return '<label class="park-vink' + (kan && tr ? '' : ' uit') + '"><input type="checkbox" id="parkAuto"' + (kan && tr && staat.autoStop ? ' checked' : '') + (kan && tr ? '' : ' disabled') + '>'
             + '<span><b>Stop bij vertrek van de camionet</b><small>' + esc(reden) + '</small></span></label>';
     }
 
     async function actie(a) {
         if (a === 'opnieuw') return zoek();
-        if (a === 'handmatig') { staat.stap = 'code'; staat.zone = null; staat.plaat = staat.plaat || eigenPlaat(); teken(); return; }
+        if (a === 'handmatig') { staat.stap = 'code'; staat.zone = null; if (!staat.plaat) { staat.plaat = standaardPlaat() || eigenPlaat(); staat.plaatBron = standaardPlaat() ? 'standaard' : ''; } teken(); return; }
+        if (a === 'camionet' && staat.cam && staat.cam.plaat) { staat.plaat = staat.cam.plaat; staat.plaatBron = 'tracking'; staat.autoStop = kanAutoStop() && camIsPlaat(); teken(); return; }
         if (a === 'andere') { staat.stap = 'code'; staat.handCode = ''; teken(); return; }
         if (a === 'sluit') return sluit();
         if (a === 'stop') return stopParkeren();
@@ -249,7 +278,7 @@
         if (staat.stap === 'code' && staat.plek) {
             vraag('app-park-leer', { method: 'POST', body: JSON.stringify({ lat: staat.plek.lat, lon: staat.plek.lon, code: code }) }).catch(function () {});
         }
-        var wilAuto = staat.autoStop && kanAutoStop() && staat.cam && staat.cam.bron === 'tracking' && staat.cam.plek;
+        var wilAuto = staat.autoStop && kanAutoStop() && camIsPlaat();
         var mag = (kanZelfSturen() || wilAuto) ? await smsToestemming() : false;
         var hoe = await verstuur(code + ' ' + plaat, mag);
         var auto = false;
@@ -321,6 +350,6 @@
         document.addEventListener('visibilitychange', function () { if (!document.hidden) { controleerApk(); knop(); } });
         window.addEventListener('focus', function () { controleerApk(); knop(); });
     }
-    window.QEParkeren = { open: open, knop: knop, controleerApk: controleerApk, _staat: function () { return staat; } };
+    window.QEParkeren = { open: open, knop: knop, controleerApk: controleerApk, standaard: standaardPlaat, zetStandaard: zetStandaard, _staat: function () { return staat; } };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

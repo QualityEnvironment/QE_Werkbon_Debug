@@ -14,6 +14,9 @@
 (function (root) {
     'use strict';
     var LIJST = [
+        { v: 464, datum: '2026-12-09', items: [
+            { s: 'nieuw', titel: 'Je nummerplaat voor parkeren', tekst: 'Rij je meestal met dezelfde wagen? Zet de nummerplaat dan in je profiel bij Instellingen. De P-knop vult ze daarna altijd zelf in. Andere wagen? Pas de nummerplaat gewoon aan op het parkeerscherm.' }
+        ] },
         { v: 459, datum: '2026-12-09', items: [
             { s: 'beter', rol: ['monteur', 'technieker', 'bureel'], hoofdstuk: 'uitklokken', titel: 'Het uur van je scan telt', tekst: 'Scan je de tag om uit te klokken, dan onthoudt de app dat uur. Tik je pas later op Bevestigen, dan klopt je uur toch. Ook als de app intussen even dicht ging.' },
             { s: 'beter', titel: 'Altijd de nieuwste app', tekst: 'De app werkt altijd met de nieuwste versie. Is er een nieuwe versie, dan wordt de app meteen bijgewerkt. Ben je iets aan het invullen, dan wacht hij tot je klaar bent. Je blijft aangemeld.' }

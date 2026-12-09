@@ -1239,6 +1239,19 @@
             </div>
         </div>
 
+        <!-- v464: standaard nummerplaat voor de P-knop (per toestel, js/parkeren.js) -->
+        <div class="card mb-prowcard" id="pgRowParkPlaat" style="margin-bottom:14px;padding:4px 18px">
+            <div class="mb-prow" style="border-bottom:none;cursor:default">
+                <div style="flex:1;min-width:0">
+                    <div class="mb-prow-t">Nummerplaat voor parkeren</div>
+                    <div class="mb-prow-s" id="pgParkPlaatSub">De P-knop gebruikt deze nummerplaat</div>
+                </div>
+                <input id="pgParkPlaat" type="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="12" placeholder="bv. 1ABC234"
+                    onchange="app.saveParkeerPlaat(this.value)"
+                    style="width:42%;padding:8px 10px;border:1px solid var(--b1);border-radius:8px;background:none;font:600 13px var(--font);color:var(--ink);outline:none;text-transform:uppercase;letter-spacing:.04em">
+            </div>
+        </div>
+
         <!-- v273: standaard terminal voor Terminal-betalingen (per toestel) -->
         <div class="card mb-prowcard monteur-hide" id="defaultTerminalCard" style="margin-bottom:14px;padding:4px 18px">
             <div class="mb-prow" style="border-bottom:none;cursor:default">

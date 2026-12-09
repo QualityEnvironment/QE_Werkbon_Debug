@@ -2772,7 +2772,7 @@ const app = {
         if (screenId === 'screenUitgevoerd') this.loadUitgevoerd();
         if (screenId === 'screenDagoverzicht') this.loadDagoverzicht(0);
         // v268/v273: standaard-terminal-keuzelijst op het profiel verversen
-        if (screenId === 'screenProfile') { try { this.loadDefaultTerminalPicker(); } catch (_) {} }
+        if (screenId === 'screenProfile') { try { this.loadDefaultTerminalPicker(); } catch (_) {} try { this.loadParkeerPlaat(); } catch (_) {} }
         if (screenId === 'screenClock') this.onNavigateToClock();
         if (screenId === 'screenAdmin') this.loadAdmin();
         if (screenId === 'screenWissel') this.loadWissel();   // v415
@@ -10228,6 +10228,25 @@ const app = {
         } finally {
             sel.disabled = false;
         }
+    },
+
+    // v464: standaard nummerplaat voor de P-knop (per toestel; de regels staan in js/parkeren.js)
+    loadParkeerPlaat() {
+        const inp = document.getElementById('pgParkPlaat');
+        if (!inp || !window.QEParkeren || !QEParkeren.standaard) return;
+        inp.value = QEParkeren.standaard() || '';
+    },
+    saveParkeerPlaat(v) {
+        if (!window.QEParkeren || !QEParkeren.zetStandaard) return;
+        const r = QEParkeren.zetStandaard(v);
+        const inp = document.getElementById('pgParkPlaat');
+        if (!r.ok) {
+            this.toast('Deze nummerplaat klopt niet. Typ ze zoals op de plaat, bv. 1ABC234.', true);
+            if (inp) { inp.value = QEParkeren.standaard() || ''; }
+            return;
+        }
+        if (inp) inp.value = r.plaat;
+        this.toast(r.plaat ? 'Nummerplaat voor parkeren: ' + r.plaat : 'Geen standaard nummerplaat meer');
     },
 
     saveDefaultTerminal(id) {
