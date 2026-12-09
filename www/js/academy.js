@@ -72,8 +72,10 @@
             let inhoud = '';
             try { inhoud = this.zicht ? this['z_' + this.zicht.soort](this.zicht) : this['t_' + this.tab](); }
             catch (e) { inhoud = '<div class="card">Er ging iets mis: ' + esc(e.message) + '</div>'; }
-            h.innerHTML = '<div class="ac">' + (this.zicht ? '' : tabs) + '<div class="ac-lijf">' + inhoud + '</div>'
-                + '<button class="ac-pitknop" data-actie="pit"><img src="assets/academy/pit.png" alt="">Vraag het aan Pit</button></div>';
+            const fok = this._fokus(this.zicht);
+            h.innerHTML = '<div class="ac' + (fok ? ' ac-fokus' : '') + '">' + (this.zicht ? '' : tabs) + '<div class="ac-lijf">' + inhoud + '</div>'
+                + (fok ? '' : '<button class="ac-pitknop" data-actie="pit"><img src="assets/academy/pit.png" alt="">Vraag het aan Pit</button>') + '</div>';
+            if (fok) { const nav = document.querySelector('.bottom-nav'); const rc = nav && nav.offsetParent !== null ? nav.getBoundingClientRect() : null; h.style.setProperty('--ac-nav', rc && rc.height ? Math.max(0, Math.round(window.innerHeight - rc.top)) + 'px' : '0px'); }
             const aan = h.querySelector('.ac-tab.aan'); if (aan) aan.scrollIntoView({ inline: 'center', block: 'nearest' });
             h.onclick = (e) => this._klik(e);
             h.oninput = (e) => this._invoer(e);
@@ -90,6 +92,15 @@
             if (e.target.closest('.ac-oefen')) this._oefenReken();
         },
         terug() { this.zicht = this.zicht && this.zicht.terug ? this.zicht.terug : null; this.render(); window.scrollTo(0, 0); },
+        // Android-terug (app.js): true = afgehandeld binnen de Academy
+        androidTerug() {
+            const z = this.zicht; if (!z) return false;
+            if (z.soort === 'stuk' && Number(z.n) > 1) { z.n = Number(z.n) - 1; this.render(); window.scrollTo(0, 0); return true; }
+            if (z.soort === 'oefen' && z.n !== 'klaar' && Number(z.n) > 1) { z.n = Number(z.n) - 1; this.render(); window.scrollTo(0, 0); return true; }
+            if (z.soort === 'oefen' && z.n === 'klaar') { z.n = (this.OV && this.OV.keys.length) || 1; this.render(); window.scrollTo(0, 0); return true; }
+            if (this._fokus(z)) { const x = z.soort === 'oefen' ? z.id : (this._zoekStuk(z.id) ? this.aflId(this._zoekStuk(z.id).a) : null); if (x) { this._naarAfl(x); return true; } }
+            this.terug(); return true;
+        },
         a_terug() { this.terug(); },
         kop(titel, sub) { return '<div class="ac-kop"><button class="ac-terug" data-actie="terug" aria-label="Terug">‹</button><div><div class="ac-label">' + esc(sub || '') + '</div><b>' + esc(titel) + '</b></div></div>'; },
 
@@ -140,6 +151,7 @@
             html += '<div class="card"><div class="ac-label">WAAROM DIT TELT</div><div class="ac-uitleg">' + a.waarom + '</div></div>';
             html += '<div class="card ac-lijst">' + a.stukken.map((s) => { const id = this.stukId(a, s); const k = this.st.klaar[id];
                 return '<div class="ac-rij ac-lijstrij" data-actie="stuk" data-id="' + id + '"><span class="ac-chip ' + (k ? 'g' : '') + '">' + (k ? '✓' : a.afl + '.' + s.nr) + '</span><span style="flex:1">' + esc(s.titel) + '</span>' + (s.video != null ? '<span class="ac-klein">▶ ' + mmss(s.video) + '</span>' : '') + '<span class="ac-pijl">›</span></div>'; }).join('') + '</div>';
+            if (this._ovAlle(a).length) html += '<div class="card ac-oefkaart"><div class="ac-label o">OEFENEN</div><b class="ac-groot">Vragen over deze aflevering</b><div class="ac-klein">Telkens 10 vragen uit alle stukken. Telt niet mee.</div><button class="btn btn-primary ac-knop-o" data-actie="oefen" data-a="' + z.id + '">Oefenen</button></div>';
             html += '<div class="card"><div class="ac-label">SAMENGEVAT</div>' + a.samenvatting.map(([ic, t, s]) => '<div class="ac-rij ac-sam"><span class="ac-ic">' + esc(ic) + '</span><div><b>' + esc(t) + '</b><div class="ac-klein">' + esc(s) + '</div></div></div>').join('') + '</div>';
             return html;
         },
@@ -157,33 +169,127 @@
         },
         a_stand(d) { this.st.stand = d.w; this._bewaar(); this._houdPlek(); },
 
-        // ---------- een stuk: uitleg en vragen (werfopdrachten weg, Levi 9 dec 2026; st.werf blijft bewaard) ----------
-        a_stuk(d) { this.zicht = { soort: 'stuk', id: d.id, terug: this.zicht }; this.st.laatst = d.id; this.st.laatstT = Date.now(); this._bewaar(); this.render(); window.scrollTo(0, 0); },
-        z_stuk(z) {
-            const x = this._zoekStuk(z.id); if (!x) return 'Niet gevonden';
-            const { a, s } = x; const id = z.id; const url = this.data.video && this.data.video[this.aflId(a)];
-            let html = this.kop(a.afl + '.' + s.nr + ' ' + s.titel, 'AFLEVERING ' + a.afl + ' · ' + a.titel.toUpperCase());
-            html += '<div class="ac-chips">' + (s.video != null ? '<span class="ac-chip o">▶ video ' + mmss(s.video) + '</span>' : '') + (this.blz(id) ? '<span class="ac-chip">📖 ' + this.blz(id) + '</span>' : '') + '</div>';
-            if (s.video != null) html += this._video(this.aflId(a), s.video);
-            html += '<div class="card ac-uitleg">' + s.uitleg + '</div>';
-            if (s.pit) html += '<div class="ac-groet ac-pitzin"><img src="assets/academy/pit.png" alt=""><div><b>Pit zegt</b><span>' + esc(s.pit) + '</span></div></div>';
-            html += '<div class="ac-label" style="margin:14px 2px 6px">VRAGEN</div>' + s.vragen.map((q, i) => this._vraag(q, id + '.' + (i + 1))).join('');
-            const alle = this.alleStukken(); const i = alle.findIndex((y) => this.stukId(y.a, y.s) === id); const volg = alle[i + 1];
-            html += this.st.klaar[id] ? '<div class="ac-goed" style="margin:12px 2px">✓ Dit stuk is klaar</div>' : '<button class="btn btn-primary ac-knop-o" data-actie="klaar" data-id="' + id + '">Klaar met dit stuk</button>';
-            if (volg) html += '<button class="btn ac-knop-l" data-actie="stuk" data-id="' + this.stukId(volg.a, volg.s) + '">Volgende: ' + volg.a.afl + '.' + volg.s.nr + ' ' + esc(volg.s.titel) + ' ›</button>';
-            return html;
+        // ---------- rustige leerschermen (keuze Levi 9 dec 2026, ontwerp B van de leersite; gelijk aan vStuk/vLees/vOefen in site.js) ----------
+        // Een stuk = Kijk (als er video is) · Lees · Klaar, één scherm per stap. De vragen staan NIET meer bij het stuk:
+        // die komen samen in Oefenen (10 vragen uit de hele aflevering). Smalle kop met ✕ en Pit, vaste knoppen onderaan.
+        _fokus(z) { return !!z && /^(stuk|lees|oefen)$/.test(z.soort); },
+        _basis() { let z = this.zicht; while (this._fokus(z)) z = z.terug; return z || null; },   // het scherm van waar je de les opende
+        // ✕ en "Naar de aflevering": altijd naar de pagina van de aflevering (zoals de leersite); kwam je daar vandaan, dan dat scherm
+        _naarAfl(aid) { const b = this._basis(); this.zicht = (b && b.soort === 'afl' && b.id === aid) ? b : { soort: 'afl', id: aid, terug: b }; this.render(); window.scrollTo(0, 0); },
+        a_stop(d) { this._naarAfl(d.a); },
+        fKop(aid, titel, pct) {
+            return '<div class="ac-fkop"><button class="ac-fterug" data-actie="stop" data-a="' + aid + '" aria-label="Stoppen">✕</button><div class="ac-fmid"><div class="ac-fnaam">' + esc(titel || '') + '</div>'
+                + (pct != null ? '<div class="ac-balk"><i style="width:' + pct + '%"></i></div>' : '') + '</div>'
+                + '<button class="ac-fpit" data-actie="pit" aria-label="Vraag het aan Pit"><img src="assets/academy/pit.png" alt=""></button></div>';
         },
-        _vraag(q, k) {
-            const antw = this.st.vragen[k];
+        // knoppen onderaan: links klein (terug), rechts groot (verder); elk = { actie, ...data }
+        fOnder(links, rechts) {
+            const at = (o) => Object.keys(o).filter((k) => k !== 't').map((k) => ' data-' + k + '="' + esc(o[k]) + '"').join('');
+            return '<div class="ac-fonder">' + (links ? '<button class="btn ac-fk-terug"' + at(links) + ' aria-label="Terug">‹</button>' : '')
+                + (rechts ? '<button class="btn btn-primary ac-fk-verder"' + at(rechts) + '>' + esc(rechts.t) + '</button>' : '') + '</div>';
+        },
+        _stukStappen(s) { return (s.video != null ? ['kijk'] : []).concat(['lees', 'klaar']); },
+        _naarZicht(z) { const b = this._basis(); z.terug = b; this.zicht = z; this.render(); window.scrollTo(0, 0); },
+        a_stuk(d) { this._naarZicht({ soort: 'stuk', id: d.id, n: Number(d.n) || 1 }); },
+        z_stuk(z) {
+            const x = this._zoekStuk(z.id); if (!x) return this.fKop('', '', null) + '<div class="card">Dit stuk bestaat niet.</div>';
+            const { a, s } = x; const id = z.id; const aid = this.aflId(a);
+            if (this.st.laatst !== id) { this.st.laatst = id; this.st.laatstT = Date.now(); this._bewaar(); }
+            const stappen = this._stukStappen(s); const n = Math.max(1, Math.min(stappen.length, Number(z.n) || 1)); const stap = stappen[n - 1];
+            const naam = { kijk: 'Kijken', lees: 'Lezen', klaar: 'Klaar' }[stap];
+            let h = this.fKop(aid, naam, Math.round(100 * n / stappen.length)) + '<div class="ac-fscherm">';
+            const kop = '<div class="ac-fstap">Stuk ' + a.afl + '.' + s.nr + ' · stap ' + n + ' van ' + stappen.length + '</div>';
+            if (stap === 'kijk') h += kop + '<h2 class="ac-fh">' + esc(s.titel) + '</h2>' + this._video(aid, s.video) + '<p class="ac-klein" style="margin-top:10px">Kijk de video rustig. Je mag hem stoppen en opnieuw starten.</p>';
+            if (stap === 'lees') h += kop + '<h2 class="ac-fh">' + (stappen[0] === 'lees' ? esc(s.titel) : 'Zo zit het') + '</h2><div class="card ac-uitleg">' + s.uitleg + '</div>'
+                + (s.pit ? '<div class="ac-groet ac-pitzin"><img src="assets/academy/pit.png" alt=""><div><b>Pit zegt</b><span>' + esc(s.pit) + '</span></div></div>' : '');
+            const volgIn = a.stukken[a.stukken.indexOf(s) + 1];
+            if (stap === 'klaar') {
+                if (!this.st.klaar[id]) { this.st.klaar[id] = vandaag(); if (this.st.dagen.indexOf(vandaag()) < 0) this.st.dagen.push(vandaag()); this._bewaar(); }
+                h += '<div class="ac-fklaar"><img src="assets/academy/pit.png" alt=""><div class="ac-vink">✓</div><h2 class="ac-fh">Stuk klaar</h2>'
+                    + ((s.doelen || []).length ? '<p>Je kan nu:</p><ul class="ac-fdoelen">' + s.doelen.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '')
+                    + '<p class="ac-klein">' + (volgIn ? 'De vragen komen samen aan het einde van de aflevering.' : 'Dit was het laatste stuk. Nu kan je oefenen met vragen over de hele aflevering.') + '</p>'
+                    + '<button class="ac-flink" data-actie="lees" data-id="' + id + '">Alles nog eens lezen op één pagina</button></div>';
+            }
+            h += '</div>';
+            const terug = n > 1 ? { actie: 'stuk', id, n: n - 1 } : { actie: 'stop', a: aid };
+            const verder = n < stappen.length ? { actie: 'stuk', id, n: n + 1, t: 'Verder' }
+                : volgIn ? { actie: 'stuk', id: this.stukId(a, volgIn), t: 'Volgende stuk' }
+                : this._ovAlle(a).length ? { actie: 'oefen', a: aid, t: 'Naar het oefenen' } : { actie: 'stop', a: aid, t: 'Naar de aflevering' };
+            return h + this.fOnder(terug, verder);
+        },
+        // alles van een stuk op één pagina, om later na te lezen (zonder vragen)
+        a_lees(d) { this._naarZicht({ soort: 'lees', id: d.id }); },
+        z_lees(z) {
+            const x = this._zoekStuk(z.id); if (!x) return this.fKop('', '', null) + '<div class="card">Dit stuk bestaat niet.</div>';
+            const { a, s } = x; const aid = this.aflId(a);
+            let h = this.fKop(aid, 'Nalezen', null) + '<div class="ac-fscherm"><div class="ac-fstap">Stuk ' + a.afl + '.' + s.nr + '</div><h2 class="ac-fh">' + esc(s.titel) + '</h2>';
+            if (s.video != null) h += this._video(aid, s.video);
+            h += '<div class="card ac-uitleg" style="margin-top:12px">' + s.uitleg + '</div>' + (s.pit ? '<div class="ac-groet ac-pitzin"><img src="assets/academy/pit.png" alt=""><div><b>Pit zegt</b><span>' + esc(s.pit) + '</span></div></div>' : '');
+            if (a.woorden && a.woorden.length) h += '<details class="card ac-fwoorden"><summary>Moeilijke woorden</summary>' + a.woorden.map(([w, u]) => '<p><b>' + esc(w) + '</b><br><span class="ac-klein">' + esc(u) + '</span></p>').join('') + '</details>';
+            return h + '</div>' + this.fOnder(null, { actie: 'stop', a: aid, t: 'Terug naar de aflevering' });
+        },
+
+        // ---------- oefenen: 10 vragen uit de hele aflevering, één per scherm, telt niet mee (gelijk aan de leersite) ----------
+        // De antwoorden van een ronde staan apart (OV.antw); het EERSTE antwoord op een vraag gaat ook naar st.vragen
+        // (zelfde sleutel <stuk>.<n> als de leersite: de voortgang blijft gelijk). "Nog eens oefenen" kiest eerst wat je nog niet zag.
+        OV: null,
+        _ovSleutel() { return 'qe_acad_oef_' + (this.opts.emp || 'x'); },
+        _ovLaad() { if (this.OV) return; try { this.OV = JSON.parse(localStorage.getItem(this._ovSleutel()) || 'null'); } catch (_) { this.OV = null; } },
+        _ovBewaar() { try { localStorage.setItem(this._ovSleutel(), JSON.stringify(this.OV)); } catch (_) {} },
+        _ovAlle(a) { const l = []; a.stukken.forEach((s) => (s.vragen || []).forEach((q, i) => l.push(this.stukId(a, s) + '.' + (i + 1)))); return l; },
+        _ovVraag(k) { const p = String(k).split('.'); const z = this._zoekStuk(p[0] + '.' + p[1]); const q = z && (z.s.vragen || [])[Number(p[2]) - 1]; return q ? { a: z.a, s: z.s, q } : null; },
+        _ovNieuw(aid) {
+            const a = this.data.afl[aid]; const alle = this._ovAlle(a); const O = this.OV;
+            const zelfde = O && O.afl === aid; const gezien = new Set(zelfde ? O.gezien || [] : []);
+            const nooit = alle.filter((k) => !this.st.vragen[k] && !gezien.has(k)); const rest = alle.filter((k) => nooit.indexOf(k) < 0);
+            const mix = (l) => l.map((k) => [Math.random(), k]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+            const keys = mix(nooit).concat(mix(rest)).slice(0, 10).sort((x, y) => alle.indexOf(x) - alle.indexOf(y));
+            keys.forEach((k) => gezien.add(k));
+            this.OV = { afl: aid, keys, antw: {}, ronde: zelfde ? (O.ronde || 1) + 1 : 1, gezien: [...gezien] }; this._ovBewaar();
+        },
+        a_oefen(d) {
+            this._ovLaad(); const O = this.OV;
+            const bezig = O && O.afl === d.a && O.keys && O.keys.length && O.keys.every((k) => this._ovVraag(k));
+            if (!bezig || O.keys.every((k) => O.antw[k])) this._ovNieuw(d.a);   // verder in de ronde, of een nieuwe als ze af is
+            const n = Number(d.n) || (this.OV.keys.findIndex((k) => !this.OV.antw[k]) + 1) || 1;
+            this._naarZicht({ soort: 'oefen', id: d.a, n });
+        },
+        a_ovstap(d) { this.zicht.n = d.n === 'klaar' ? 'klaar' : Number(d.n); this.render(); window.scrollTo(0, 0); },
+        a_ovnieuw(d) { this._ovLaad(); this._ovNieuw(d.a); this.zicht.n = 1; this.render(); window.scrollTo(0, 0); },
+        a_ovkies(d) { const O = this.OV; if (!O || O.antw[d.k]) return; const v = this._ovVraag(d.k); if (!v) return; const r = { keuze: Number(d.i), goed: Number(d.i) === v.q.goed }; O.antw[d.k] = r; if (!this.st.vragen[d.k]) this.st.vragen[d.k] = r; this._ovDag(); this._ovBewaar(); this._houdPlek(); },
+        a_ovtoon(d) { if (!this.OV) return; this.OV.antw[d.k] = { getoond: true }; this._ovBewaar(); this._houdPlek(); },
+        a_ovzelf(d) { if (!this.OV) return; const r = { getoond: true, zelf: d.w, goed: d.w === 'goed' }; this.OV.antw[d.k] = r; if (!this.st.vragen[d.k] || !this.st.vragen[d.k].zelf) this.st.vragen[d.k] = r; this._ovDag(); this._ovBewaar(); this._houdPlek(); },
+        _ovDag() { if (this.st.dagen.indexOf(vandaag()) < 0) this.st.dagen.push(vandaag()); this._bewaar(); },
+        z_oefen(z) {
+            const aid = z.id; const a = this.data.afl[aid];
+            this._ovLaad(); const O = this.OV;
+            if (!a || !O || O.afl !== aid || !O.keys.length) return this.fKop(aid, '', null) + '<div class="card">Voor deze aflevering zijn er nog geen vragen.</div>';
+            const N = O.keys.length; const n = z.n === 'klaar' ? N + 1 : Math.max(1, Math.min(N + 1, Number(z.n) || 1));
+            if (n <= N) {
+                const k = O.keys[n - 1]; const v = this._ovVraag(k);
+                const h = this.fKop(aid, 'Oefenen', Math.round(100 * (n - 1) / N)) + '<div class="ac-fscherm"><div class="ac-fstap">Oefenen · vraag ' + n + ' van ' + N + '</div>'
+                    + '<div class="ac-fuit">Uit stuk ' + v.a.afl + '.' + v.s.nr + ' · ' + esc(v.s.titel) + '</div>' + this._vraag(v.q, k, O.antw[k], 'ov') + '</div>';
+                return h + this.fOnder(n > 1 ? { actie: 'ovstap', n: n - 1 } : { actie: 'stop', a: aid }, { actie: 'ovstap', n: n < N ? n + 1 : 'klaar', t: n < N ? 'Volgende vraag' : 'Klaar' });
+            }
+            const goed = O.keys.filter((k) => O.antw[k] && O.antw[k].goed).length; const alle = this._ovAlle(a);
+            const zag = alle.filter((k) => this.st.vragen[k] || (O.gezien || []).indexOf(k) >= 0).length;
+            const h = this.fKop(aid, 'Ronde ' + O.ronde + ' klaar', 100) + '<div class="ac-fscherm"><div class="ac-fklaar"><img src="assets/academy/pit.png" alt=""><div class="ac-fscore">' + goed + ' van ' + N + '</div>'
+                + '<p>' + (goed >= Math.ceil(N * 0.8) ? 'Sterk! Je kent deze aflevering goed.' : 'Goed bezig. Nog een ronde maakt het sterker.') + '</p>'
+                + '<p class="ac-klein">Je zag al ' + zag + ' van de ' + alle.length + ' vragen van deze aflevering.</p></div>'
+                + '<button class="card ac-fkaart" data-actie="ovnieuw" data-a="' + aid + '"><span class="ac-hico">↻</span><span class="ac-htxt">Nog eens oefenen<small>10 andere vragen</small></span><span class="ac-pijl">›</span></button></div>';
+            return h + this.fOnder(null, { actie: 'stop', a: aid, t: 'Naar de aflevering' });
+        },
+        _vraag(q, k, eigen, pre) { // pre = 'ov': een oefenvraag met de antwoorden van de ronde (eigen)
+            pre = pre || ''; const antw = pre ? eigen : this.st.vragen[k];
             if (q.soort === 'kies') {
                 return '<div class="card ac-vraag"><b>' + esc(q.v) + '</b><div class="ac-opties">' + q.opties.map((o, i) => {
                     let c = ''; if (antw != null) { if (i === q.goed) c = ' goed'; else if (String(i) === String(antw.keuze)) c = ' fout'; }
-                    return '<button class="ac-optie' + c + '" data-actie="kies" data-k="' + k + '" data-i="' + i + '" data-goed="' + q.goed + '"' + (antw != null ? ' disabled' : '') + '>' + esc(o) + (c === ' goed' ? ' ✓' : '') + '</button>'; }).join('') + '</div>'
+                    return '<button class="ac-optie' + c + '" data-actie="' + pre + 'kies" data-k="' + k + '" data-i="' + i + '" data-goed="' + q.goed + '"' + (antw != null ? ' disabled' : '') + '>' + esc(o) + (c === ' goed' ? ' ✓' : '') + '</button>'; }).join('') + '</div>'
                     + (antw != null ? '<div class="ac-' + (antw.goed ? 'goed' : 'fout') + 'tekst">' + (antw.goed ? 'Juist! ' : 'Nog niet. ') + esc(q.uitleg) + '</div>' : '') + '</div>';
             }
             return '<div class="card ac-vraag"><b>' + esc(q.v) + '</b>' + (antw ? '<div class="ac-antwoord"><span class="ac-label o">ANTWOORD</span>' + esc(q.a) + '</div>'
-                + (antw.zelf ? '<div class="ac-klein">Jij zei: ' + (antw.zelf === 'goed' ? 'ik had het juist 👍' : 'ik had het niet juist') + '</div>' : '<div class="ac-rij" style="gap:8px;margin-top:8px"><button class="btn ac-knop-l" data-actie="zelf" data-k="' + k + '" data-w="goed">Ik had het juist</button><button class="btn ac-knop-l" data-actie="zelf" data-k="' + k + '" data-w="fout">Niet juist</button></div>')
-                : '<div class="ac-klein" style="margin:6px 0">Denk eerst zelf na, of schrijf het op.</div><button class="btn ac-knop-l" data-actie="toon" data-k="' + k + '">Toon het antwoord</button>') + '</div>';
+                + (antw.zelf ? '<div class="ac-klein">Jij zei: ' + (antw.zelf === 'goed' ? 'ik had het juist 👍' : 'ik had het niet juist') + '</div>' : '<div class="ac-rij" style="gap:8px;margin-top:8px"><button class="btn ac-knop-l" data-actie="' + pre + 'zelf" data-k="' + k + '" data-w="goed">Ik had het juist</button><button class="btn ac-knop-l" data-actie="' + pre + 'zelf" data-k="' + k + '" data-w="fout">Niet juist</button></div>')
+                : '<div class="ac-klein" style="margin:6px 0">Denk eerst zelf na, of schrijf het op.</div><button class="btn ac-knop-l" data-actie="' + pre + 'toon" data-k="' + k + '">Toon het antwoord</button>') + '</div>';
         },
         a_kies(d) { if (this.st.vragen[d.k]) return; this.st.vragen[d.k] = { keuze: Number(d.i), goed: d.i === d.goed }; this._bewaar(); this._houdPlek(); },
         a_toon(d) { this.st.vragen[d.k] = { getoond: true }; this._bewaar(); this._houdPlek(); },
@@ -374,6 +480,35 @@
 .ac-knop-o{width:100%;margin-top:10px;background:var(--qe-orange,#F99D3E)!important;color:#26334B!important;border:0}
 .ac-knop-l{width:100%;margin-top:8px;background:var(--wash)!important;color:var(--ink)!important;border:0}
 .ac-groet{display:flex;gap:12px;align-items:center;padding:4px 2px}
+/* rustige leerschermen (ontwerp B, 9 dec 2026): alleen de les, smalle kop met ✕ en Pit, grote knop onderaan */
+.ac.ac-fokus{padding-bottom:calc(96px + var(--ac-nav,0px))}
+.ac-fkop{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;margin:-4px -2px 4px;padding:6px 2px;background:var(--bg,#F4F2ED);border-bottom:1px solid var(--l1)}
+.ac-fterug{width:46px;height:46px;border-radius:12px;border:0;background:transparent;font-size:22px;color:var(--ink);flex:none}
+.ac-fmid{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}
+.ac-fnaam{text-align:center;font-weight:700;font-size:15px;color:var(--g2)}
+.ac-fmid .ac-balk{margin-top:0}
+.ac-fpit{width:46px;height:46px;border-radius:12px;border:1.5px solid var(--b1,var(--l1));background:var(--card);display:grid;place-items:center;flex:none;padding:0}
+.ac-fpit img{width:30px;height:30px;border-radius:50%;object-fit:cover}
+.ac-fscherm{display:flex;flex-direction:column;gap:10px;padding-top:6px}
+.ac-fscherm>.card{margin:0}
+.ac-fstap{color:var(--amber2);font-weight:800;font-size:13px;letter-spacing:.07em;text-transform:uppercase}
+.ac-fh{margin:0 0 4px;font-size:23px;line-height:1.2;color:var(--ink)}
+.ac-fuit{color:var(--g2);font-size:14px;margin-top:-4px}
+.ac-fonder{position:fixed;left:0;right:0;bottom:var(--ac-nav,0px);z-index:25;display:flex;gap:10px;background:var(--card);border-top:1px solid var(--l1);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.ac-fonder .btn{min-height:56px;font-size:18px;margin:0;border-radius:14px}
+.ac-fk-terug{width:64px;flex:none;font-size:24px!important;background:var(--wash)!important;color:var(--ink)!important;border:0}
+.ac-fk-verder{flex:1;background:var(--qe-orange,#F99D3E)!important;color:#26334B!important;border:0}
+.ac-fklaar{text-align:center;padding-top:10px}
+.ac-fklaar>img{width:96px;height:96px;border-radius:50%;object-fit:cover;border:3px solid var(--qe-orange,#F99D3E)}
+.ac-vink{width:64px;height:64px;border-radius:50%;background:var(--gwash);color:var(--green2);display:grid;place-items:center;font-size:34px;font-weight:800;margin:10px auto}
+.ac-fdoelen{list-style:none;padding:0;margin:10px 0;text-align:left}
+.ac-fdoelen li{padding:9px 0 9px 32px;position:relative;border-bottom:1px solid var(--l1);font-size:15.5px}
+.ac-fdoelen li::before{content:'✓';position:absolute;left:6px;top:8px;color:var(--green2);font-weight:800}
+.ac-flink{border:0;background:none;color:var(--ink);text-decoration:underline;font:600 15px var(--font,inherit);padding:10px;min-height:44px}
+.ac-fscore{font-size:42px;font-weight:800;margin:6px 0 0;color:var(--ink)}
+.ac-fkaart{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:var(--ink);padding:14px!important;cursor:pointer}
+.ac-fwoorden summary{font-weight:800;min-height:44px;display:flex;align-items:center;cursor:pointer}
+.ac-oefkaart .ac-knop-o{margin-top:12px}
 .ac-hgroet{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:10px 2px 6px}
 .ac-hgroet img{width:88px;height:88px;border-radius:50%;object-fit:cover;border:3px solid var(--qe-orange,#F99D3E);background:var(--awash2)}
 .ac-hgroet b{display:block;font-size:24px}

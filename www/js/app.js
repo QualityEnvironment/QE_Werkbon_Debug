@@ -226,6 +226,11 @@ const app = {
                     try { history.pushState({ qeApp: true }, '', location.pathname); } catch(_) {}
                     return;
                 }
+                // 0d. v463: in de Academy eerst een stap terug binnen de Academy (leerscherm → vorige stap → aflevering)
+                if (this.currentScreen === 'screenAcademy' && window.QEAcademy && window.QEAcademy.zicht && window.QEAcademy.androidTerug()) {
+                    try { history.pushState({ qeApp: true }, '', location.pathname); } catch(_) {}
+                    return;
+                }
                 // 0c. v408: in de rekenmachine eerst een stap terug (berekening → module → start)
                 if (this.currentScreen === 'screenReken' && this._reken && this._reken.kanTerug()) {
                     this._reken.terug();
@@ -2885,6 +2890,7 @@ const app = {
     goBack() {
         // v408: rekenmachine: eerst een stap terug binnen de rekenmachine zelf
         if (this.currentScreen === 'screenReken' && this._reken && this._reken.kanTerug()) { this._reken.terug(); return; }
+        if (this.currentScreen === 'screenAcademy' && window.QEAcademy && window.QEAcademy.zicht && window.QEAcademy.androidTerug()) return;   // v463
         // Vanaf betaalscherm/overschrijving: factuur is al aangemaakt, ga altijd naar planning
         if (this.currentScreen === 'screenPayment' || this.currentScreen === 'screenOverschrijving') {
             this.screenHistory = [];
