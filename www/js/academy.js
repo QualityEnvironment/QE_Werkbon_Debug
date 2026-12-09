@@ -88,7 +88,6 @@
         _invoer(e) {
             if (e.target.id === 'acZoek') { this.zoekterm = e.target.value; const l = this.host.querySelector('#acZoekLijst'); if (l) l.innerHTML = this._zoekLijst(this.zoekterm); }
             if (e.target.closest('.ac-oefen')) this._oefenReken();
-            if (e.target.dataset && e.target.dataset.werf) { const k = e.target.dataset.werf; this.st.werf[k] = this.st.werf[k] || { velden: {} }; this.st.werf[k].velden[e.target.dataset.i] = e.target.value; const st = this.host.querySelector('.ac-werfstaat'); if (st) st.innerHTML = this._werfStaat(this.st.werf[k]); this._bewaar(); }
         },
         terug() { this.zicht = this.zicht && this.zicht.terug ? this.zicht.terug : null; this.render(); window.scrollTo(0, 0); },
         a_terug() { this.terug(); },
@@ -109,17 +108,10 @@
                 html += '<div class="card ac-rij" data-actie="stuk" data-id="' + this.stukId(l.a, l.s) + '"><div class="ac-ic">▶</div><div style="flex:1"><div class="ac-label">VERDER WAAR JE WAS</div><b>' + l.a.afl + ' ' + esc(l.a.titel) + '</b><div class="ac-klein">Stuk ' + l.a.afl + '.' + l.s.nr + ' ' + esc(l.s.titel) + '</div>'
                     + '<div class="ac-balk"><i style="width:' + Math.round(100 * tel / l.a.stukken.length) + '%"></i></div></div><span class="ac-pijl">›</span></div>';
             }
-            const open = this._openWerf();
-            if (open.length) html += '<div class="card ac-rij" data-actie="stuk" data-id="' + open[0].id + '"><div class="ac-ic p">✍</div><div style="flex:1"><b>' + (open.length === 1 ? 'Werfopdracht open' : open.length + ' werfopdrachten open') + '</b><div class="ac-klein">' + esc(open[0].s.titel) + ' · vul in, Levi kijkt het na</div></div><span class="ac-pijl">›</span></div>';
             const r = this.reeksgedaan(this.st.reeks || 1);
             html += '<div class="card ac-rij" data-tab="leerpad"><div class="ac-ic">🧭</div><div style="flex:1"><b>Reeks ' + (this.st.reeks || 1) + ' · ' + esc(this.reeks(this.st.reeks || 1).naam) + '</b><div class="ac-klein">' + r.klaar + ' van ' + r.totaal + ' afleveringen klaar</div>'
                 + '<div class="ac-balk"><i style="width:' + Math.round(100 * r.klaar / Math.max(1, r.totaal)) + '%"></i></div></div><span class="ac-pijl">›</span></div>';
             return html;
-        },
-        _openWerf() {
-            const l = [];
-            this.aflLijst().forEach((a) => { if (!this.aflTel(a)) return; a.stukken.forEach((s) => { const id = this.stukId(a, s); if (s.werf && !(this.st.werf[id] && this.st.werf[id].af)) l.push({ id, a, s }); }); });
-            return l;
         },
         _zoekStuk(id) { const m = String(id).match(/^(r\d+-\d+)\.(\d+)$/); if (!m) return null; const a = this.data.afl[m[1]]; const s = a && a.stukken.find((x) => x.nr === Number(m[2])); return s ? { a, s } : null; },
 
@@ -164,7 +156,7 @@
         },
         a_stand(d) { this.st.stand = d.w; this._bewaar(); this._houdPlek(); },
 
-        // ---------- een stuk: uitleg, vragen, werfopdracht ----------
+        // ---------- een stuk: uitleg en vragen (werfopdrachten weg, Levi 9 dec 2026; st.werf blijft bewaard) ----------
         a_stuk(d) { this.zicht = { soort: 'stuk', id: d.id, terug: this.zicht }; this.st.laatst = d.id; this.st.laatstT = Date.now(); this._bewaar(); this.render(); window.scrollTo(0, 0); },
         z_stuk(z) {
             const x = this._zoekStuk(z.id); if (!x) return 'Niet gevonden';
@@ -175,12 +167,6 @@
             html += '<div class="card ac-uitleg">' + s.uitleg + '</div>';
             if (s.pit) html += '<div class="ac-groet ac-pitzin"><img src="assets/academy/pit.png" alt=""><div><b>Pit zegt</b><span>' + esc(s.pit) + '</span></div></div>';
             html += '<div class="ac-label" style="margin:14px 2px 6px">VRAGEN</div>' + s.vragen.map((q, i) => this._vraag(q, id + '.' + (i + 1))).join('');
-            if (s.werf) {
-                const w = this.st.werf[id] || { velden: {} };
-                html += '<div class="card ac-werf"><div class="ac-label o">OP DE WERF</div><p>' + esc(s.werf.v) + '</p>'
-                    + s.werf.velden.map((v, i) => '<label class="ac-veld"><span>' + esc(v) + '</span><input class="form-input" data-werf="' + id + '" data-i="' + i + '" value="' + esc((w.velden || {})[i] || '') + '"></label>').join('')
-                    + '<div class="ac-werfstaat">' + this._werfStaat(w) + '</div></div>';
-            }
             const alle = this.alleStukken(); const i = alle.findIndex((y) => this.stukId(y.a, y.s) === id); const volg = alle[i + 1];
             html += this.st.klaar[id] ? '<div class="ac-goed" style="margin:12px 2px">✓ Dit stuk is klaar</div>' : '<button class="btn btn-primary ac-knop-o" data-actie="klaar" data-id="' + id + '">Klaar met dit stuk</button>';
             if (volg) html += '<button class="btn ac-knop-l" data-actie="stuk" data-id="' + this.stukId(volg.a, volg.s) + '">Volgende: ' + volg.a.afl + '.' + volg.s.nr + ' ' + esc(volg.s.titel) + ' ›</button>';
@@ -203,13 +189,6 @@
         a_zelf(d) { this.st.vragen[d.k] = { getoond: true, zelf: d.w, goed: d.w === 'goed' }; this._bewaar(); this._houdPlek(); },
         _houdPlek() { const y = window.scrollY; this.render(); window.scrollTo(0, y); },
         a_klaar(d) { this.st.klaar[d.id] = vandaag(); this._bewaar(); this._houdPlek(); },
-        // werfopdracht: de collega vult in; Levi kijkt na en tekent af in de hub (geen ploegbaas, beslissing Levi 7 dec 2026)
-        _werfStaat(w) {
-            const gevuld = w && w.velden && Object.values(w.velden).some((v) => String(v || '').trim());
-            if (w && w.af) return '<span class="ac-goed">✓ Goedgekeurd' + (w.door ? ' door ' + esc(w.door) : '') + (w.datum ? ' op ' + esc(w.datum) : '') + '</span>';
-            if (w && w.nog && w.nog.velden && JSON.stringify(w.nog.velden) === JSON.stringify(w.velden)) return '<span class="ac-fouttekst">Nog eens doen' + (w.nog.reden ? ': ' + esc(w.nog.reden) : '') + '. Pas je antwoorden aan.</span>';
-            return '<span class="ac-klein">' + (gevuld ? 'Ingevuld. Levi kijkt het na.' : 'Doe dit op het werk en vul hier je resultaat in. Levi kijkt het na.') + '</span>';
-        },
 
         // ---------- tabblad Lesjes + een lesje ----------
         t_lesjes() {
@@ -447,8 +426,6 @@
 .ac-antwoord{margin:8px 0;padding:9px 11px;background:var(--awash2);border-radius:10px;font-size:15px}
 .ac-antwoord .ac-label{display:block;margin-bottom:3px}
 .ac-goed{color:var(--green2);font-weight:700;font-size:15px}
-.ac-werf p{margin:6px 0 4px;font-size:15px}
-.ac-werfstaat{margin-top:10px}
 .ac-veld{display:block;margin-top:10px}
 .ac-veld span{display:block;font-size:13px;color:var(--g2);margin-bottom:4px}
 .ac-veld input{width:100%}
