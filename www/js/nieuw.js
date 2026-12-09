@@ -14,6 +14,10 @@
 (function (root) {
     'use strict';
     var LIJST = [
+        { v: 459, datum: '2026-12-09', items: [
+            { s: 'beter', rol: ['monteur', 'technieker', 'bureel'], hoofdstuk: 'uitklokken', titel: 'Het uur van je scan telt', tekst: 'Scan je de tag om uit te klokken, dan onthoudt de app dat uur. Tik je pas later op Bevestigen, dan klopt je uur toch. Ook als de app intussen even dicht ging.' },
+            { s: 'beter', titel: 'Altijd de nieuwste app', tekst: 'De app werkt altijd met de nieuwste versie. Is er een nieuwe versie, dan wordt de app meteen bijgewerkt. Ben je iets aan het invullen, dan wacht hij tot je klaar bent. Je blijft aangemeld.' }
+        ] },
         { v: 458, datum: '2026-12-08', items: [
             { s: 'opgelost', rol: ['bureel'], titel: 'Ook personenwagens bij de voertuigen', tekst: 'Een auto die in Robaws als personenwagen staat, zie je nu ook in Logistiek bij de voertuigen. Ook een privéauto zonder nummerplaat. Je kan er een NFC-tag aan koppelen. Die tag is een klok-tag, net zoals in een camionet.' }
         ] },

@@ -868,6 +868,10 @@ window.QEClock = {
                     // werkbon(nen) gingen; de klok boekt straks met dezelfde tijd (nooit meer of minder uren).
                     // Zolang de vragen (verdelen, voor wie) open staan telt een nieuwe scan niet (_vraagOpen).
                     const uitklokCtx = { tagId: normalizedTagId };   // v448: dezelfde tag klokt uit na het versturen
+                    // v459 (Levi 9 dec 2026): het uur van de SCAN telt, niet het uur waarop er op Bevestigen getikt wordt
+                    // ("ze vergeten te bevestigen en openen pas uren later"). Onthouden in localStorage, zodat het ook
+                    // een herstart van de app overleeft; annuleren of een blokkade wist het, een geslaagde uitklok ook.
+                    try { uitklokCtx.scanTijd = this._uitklokScanTijd(session, await this._getNow()); } catch (_) {}
                     this._vraagOpen = Date.now();
                     try {
                         if (window.app && typeof app.checkAndHandleOpenWorkordersBeforeClockOut === 'function') {
@@ -887,6 +891,7 @@ window.QEClock = {
                         return;
                     }
                     if (!canProceed) {
+                        this._uitklokScanWis();
                         console.log('[Clock] Uitklokken geblokkeerd — openstaande werkbon(s)');
                         scanResult = {
                             ok: false,
@@ -906,6 +911,7 @@ window.QEClock = {
                     try {
                         gpsUit = await this._gpsVerplicht('uitklokken');
                     } catch (e) {
+                        this._uitklokScanWis();
                         scanResult = { ok: false, message: e.gebruikerstekst || 'Locatie niet beschikbaar', refresh: false };
                         return;   // de finally van de scan-flow haalt de loader weg
                     }
@@ -934,13 +940,15 @@ window.QEClock = {
                         }
                     }
                     if (!kmConfirmed) {
+                        this._uitklokScanWis();
                         console.log('[Clock] Uitklokken geannuleerd via km-formulier');
                         if (window.app && app.toast) app.toast('Niet uitgeklokt — je blijft ingeklokt');
                         return;
                     }
 
                     showLoad();
-                    scanResult = await this._clockOut(session, tag, { gps: gpsUit, opmerking: uitklokOpmerking, extraRegels: uitklokRegels, eindTijd: uitklokCtx.eindTijd || null, voertuig: uitklokVoertuig });
+                    scanResult = await this._clockOut(session, tag, { gps: gpsUit, opmerking: uitklokOpmerking, extraRegels: uitklokRegels, eindTijd: uitklokCtx.eindTijd || uitklokCtx.scanTijd || null, voertuig: uitklokVoertuig });
+                    if (scanResult && scanResult.ok) this._uitklokScanWis();
                     // v394: uitklok gelukt = de opmerking staat in Robaws → klad weg.
                     // Mislukt? Dan blijft het klad staan en is het bij de volgende
                     // scan meteen weer ingevuld.
@@ -1697,6 +1705,21 @@ window.QEClock = {
         const netMin = Math.max(0, et.entryEndMin - et.entryStartMin - pauze);
         return Object.assign({}, et, { endTimeRaw: endTimeRaw, pauze: pauze, pauzeBron: bron, netMin: netMin });
     },
+
+    /** v459: het uur van de uitklok-scan ('HH:MM'). Staat er al een onthouden scan van DEZE sessie (zelfde dag, werkbon
+     *  en startuur; bv. de app herstartte terwijl het kilometerscherm openstond), dan telt die eerste scan. */
+    _uitklokScanTijd(session, nu) {
+        const sleutel = 'qe_uitklok_scan';
+        const id = [session.dateStr || session.date || '', session.workOrderId || '', session.startTime || ''].join('|');
+        try {
+            const oud = JSON.parse(localStorage.getItem(sleutel) || 'null');
+            if (oud && oud.id === id && /^\d{1,2}:\d{2}$/.test(String(oud.tijd || '')) && Date.now() - (Number(oud.op) || 0) < 20 * 3600000) return String(oud.tijd);
+        } catch (_) {}
+        const tijd = this._localTime(nu);
+        try { localStorage.setItem(sleutel, JSON.stringify({ id: id, tijd: tijd, op: Date.now() })); } catch (_) {}
+        return tijd;
+    },
+    _uitklokScanWis() { try { localStorage.removeItem('qe_uitklok_scan'); } catch (_) {} },
 
     async _clockOut(session, tag, opts) {
         const opts2 = opts || {};

@@ -142,6 +142,8 @@ const app = {
     // INITIALIZATION
     // ========================================
     async init() {
+        // v458: een te oude APK start de app niet (scherm "Nieuwe versie nodig" = js/apk-verplicht.js, keuze Levi 9 dec 2026)
+        if (window.QEApkVerplicht && QEApkVerplicht.geblokkeerd()) { window.__qeApkInitGestopt = true; return; }
         // Toegankelijkheid vroeg toepassen — ook op het login-scherm (v280).
         try { this._migrateA11y(); this._applyA11y(); } catch (_e) {}
         this._installPullRefreshGuard();
@@ -1726,7 +1728,9 @@ const app = {
                 now = await QEClock._getNow();
             }
         } catch (_) { /* fallback: toesteltijd */ }
-        const endTimeRaw = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+        // v459: het uur van de scan (ctx.scanTijd), niet het uur van de klik op Bevestigen
+        const endTimeRaw = (ctx && /^\d{1,2}:\d{2}$/.test(String(ctx.scanTijd || ''))) ? String(ctx.scanTijd)
+            : String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
 
         // v381 (melding Levi): DEZELFDE grenzen als de klok — incl. de
         // bureau-startuurcorrectie (inklok 06:30 in de bureau → de klok boekt
@@ -1936,7 +1940,9 @@ const app = {
         try {
             if (window.QEClock && typeof QEClock._getNow === 'function') now = await QEClock._getNow();
         } catch (_) { /* terugval: toesteltijd */ }
-        const endTimeRaw = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+        // v459: het uur van de scan (ctx.scanTijd), niet het uur van de klik
+        const endTimeRaw = (ctx && /^\d{1,2}:\d{2}$/.test(String(ctx.scanTijd || ''))) ? String(ctx.scanTijd)
+            : String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
         let netto = null;
         try {
             if (window.QEClock && typeof QEClock.nettoVoorUitklok === 'function') {
