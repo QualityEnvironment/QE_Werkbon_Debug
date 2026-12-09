@@ -93,24 +93,21 @@
         a_terug() { this.terug(); },
         kop(titel, sub) { return '<div class="ac-kop"><button class="ac-terug" data-actie="terug" aria-label="Terug">‹</button><div><div class="ac-label">' + esc(sub || '') + '</div><b>' + esc(titel) + '</b></div></div>'; },
 
-        // ---------- tabblad Vandaag ----------
+        // ---------- tabblad Vandaag = rustige homepage (keuze Levi 9 dec 2026, ontwerp 1/A van de leersite) ----------
+        // Pit zegt dag, één kaart met het volgende stuk en één knop, daaronder drie rustige regels; geen cijfers. Leren pas na een klik.
+        _stukMin(s) { const w = String(s.uitleg || '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length; return Math.max(2, Math.round((Number(s.video) || 0) / 60 + w / 150)); },
         t_vandaag() {
-            const naam = (this.opts.naam || '').split(' ')[0];
-            const les = this.volgendLesje(); const reeks = this._reeksDagen(); const vandaagGedaan = this.st.dagen.indexOf(vandaag()) >= 0;
-            let html = '<div class="ac-groet"><img src="assets/academy/pit.png" alt=""><div><b>Dag ' + esc(naam || 'collega') + '</b><span>' + (vandaagGedaan ? 'Je lesje van vandaag is gedaan. Goed bezig!' : 'Heb je 2 minuten voor je lesje?') + '</span></div></div>';
-            if (les) html += '<div class="card ac-uit"><div class="ac-label o">LESJE VAN VANDAAG · 2 MIN</div><b class="ac-groot">' + esc(les.s.titel) + '</b><div class="ac-klein">Aflevering ' + les.a.afl + ' · ' + esc(les.a.titel) + '</div>'
-                + (reeks ? '<div class="ac-chip o">🔥 ' + reeks + (reeks === 1 ? ' dag' : ' dagen') + ' op rij</div>' : '')
-                + '<button class="btn btn-primary ac-knop-o" data-actie="lesje" data-id="' + this.stukId(les.a, les.s) + '">' + (vandaagGedaan ? 'Nog een lesje' : 'Start het lesje') + '</button></div>';
-            else html += '<div class="card"><b>Alle lesjes gedaan!</b><div class="ac-klein">Nieuwe lesjes komen er met elke nieuwe aflevering.</div></div>';
-            const l = this.st.laatst && this._zoekStuk(this.st.laatst);
-            if (l) {
-                const tel = this.aflTel(l.a);
-                html += '<div class="card ac-rij" data-actie="stuk" data-id="' + this.stukId(l.a, l.s) + '"><div class="ac-ic">▶</div><div style="flex:1"><div class="ac-label">VERDER WAAR JE WAS</div><b>' + l.a.afl + ' ' + esc(l.a.titel) + '</b><div class="ac-klein">Stuk ' + l.a.afl + '.' + l.s.nr + ' ' + esc(l.s.titel) + '</div>'
-                    + '<div class="ac-balk"><i style="width:' + Math.round(100 * tel / l.a.stukken.length) + '%"></i></div></div><span class="ac-pijl">›</span></div>';
-            }
-            const r = this.reeksgedaan(this.st.reeks || 1);
-            html += '<div class="card ac-rij" data-tab="leerpad"><div class="ac-ic">🧭</div><div style="flex:1"><b>Reeks ' + (this.st.reeks || 1) + ' · ' + esc(this.reeks(this.st.reeks || 1).naam) + '</b><div class="ac-klein">' + r.klaar + ' van ' + r.totaal + ' afleveringen klaar</div>'
-                + '<div class="ac-balk"><i style="width:' + Math.round(100 * r.klaar / Math.max(1, r.totaal)) + '%"></i></div></div><span class="ac-pijl">›</span></div>';
+            const naam = (this.opts.naam || '').split(' ')[0] || 'collega';
+            const alle = this.alleStukken(); const laatst = this.st.laatst && this._zoekStuk(this.st.laatst);
+            const x = (laatst && !this.st.klaar[this.st.laatst]) ? laatst : alle.find((y) => !this.st.klaar[this.stukId(y.a, y.s)]);
+            const begonnen = Object.keys(this.st.klaar).length > 0 || !!laatst;
+            let html = '<div class="ac-hgroet"><img src="assets/academy/pit.png" alt="Pit"><div><b>Dag ' + esc(naam) + '!</b><span>Fijn dat je er bent. Neem rustig de tijd.</span></div></div>';
+            if (x) html += '<div class="card ac-hverder"><div class="ac-label o">' + (begonnen ? 'VERDER LEREN' : 'BEGIN HIER') + '</div><b class="ac-htitel">' + esc(x.s.titel) + '</b>'
+                + '<div class="ac-klein">Aflevering ' + x.a.afl + ' · ' + esc(x.a.titel) + ' · ongeveer ' + this._stukMin(x.s) + ' minuten</div>'
+                + '<button class="btn btn-primary ac-knop-o ac-hgroot" data-actie="stuk" data-id="' + this.stukId(x.a, x.s) + '">' + (begonnen ? 'Ga verder' : 'Begin') + '</button></div>';
+            else html += '<div class="card ac-hverder"><div class="ac-label o">ALLES GELEZEN</div><b class="ac-htitel">Je hebt alle stukken klaar</b><div class="ac-klein">Knap werk. Nieuwe stukken komen er met elke nieuwe aflevering.</div></div>';
+            const regel = (tab, ico, t, k) => '<li><button data-tab="' + tab + '"><span class="ac-hico">' + ico + '</span><span class="ac-htxt">' + t + '<small>' + k + '</small></span><span class="ac-pijl">›</span></button></li>';
+            html += '<ul class="ac-hlinks">' + regel('leerpad', '▤', 'Alle afleveringen', 'Kies zelf wat je wil leren') + regel('lesjes', '⏱', 'Lesjes van 2 minuten', 'Een klein lesje per dag') + regel('zakboekje', '✎', 'Zakboekje', 'Formules, vuistregels en woorden') + '</ul>';
             return html;
         },
         _zoekStuk(id) { const m = String(id).match(/^(r\d+-\d+)\.(\d+)$/); if (!m) return null; const a = this.data.afl[m[1]]; const s = a && a.stukken.find((x) => x.nr === Number(m[2])); return s ? { a, s } : null; },
@@ -373,6 +370,19 @@
 .ac-knop-o{width:100%;margin-top:10px;background:var(--qe-orange,#F99D3E)!important;color:#26334B!important;border:0}
 .ac-knop-l{width:100%;margin-top:8px;background:var(--wash)!important;color:var(--ink)!important;border:0}
 .ac-groet{display:flex;gap:12px;align-items:center;padding:4px 2px}
+.ac-hgroet{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:10px 2px 6px}
+.ac-hgroet img{width:88px;height:88px;border-radius:50%;object-fit:cover;border:3px solid var(--qe-orange,#F99D3E);background:var(--awash2)}
+.ac-hgroet b{display:block;font-size:24px}
+.ac-hgroet span{font-size:16px;color:var(--g2)}
+.ac-hverder{padding:18px!important}
+.ac-htitel{display:block;font-size:21px;margin:4px 0 4px}
+.ac-hgroot{min-height:52px;font-size:17px;margin-top:14px}
+.ac-hlinks{list-style:none;margin:4px 0 76px;padding:0;display:flex;flex-direction:column}
+.ac-hlinks li+li{border-top:1px solid var(--line,rgba(0,0,0,.08))}
+.ac-hlinks button{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:12px;padding:14px 4px;cursor:pointer;color:var(--ink)}
+.ac-hico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--wash);font-size:17px;flex:none}
+.ac-htxt{flex:1;font-weight:600;font-size:16px}
+.ac-htxt small{display:block;font-weight:400;font-size:13px;color:var(--g2);margin-top:1px}
 .ac-groet img{width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid var(--qe-orange,#F99D3E);flex:none;background:var(--awash2)}
 .ac-groet b{display:block;font-size:17px}
 .ac-groet span{font-size:14px;color:var(--g2)}
