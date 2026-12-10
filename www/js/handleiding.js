@@ -217,6 +217,7 @@
         { t: 'stap', n: 2, h: 'Je ziet het overzicht: je uren, je materiaal, je foto’s. <b>Kijk het even na.</b>' },
         { t: 'stap', n: 3, h: 'Klopt alles? Tik op <b>"Werkbon versturen"</b>. Zie je het donkerblauwe scherm met het <b>vinkje</b> — dan is hij binnen. Klaar!' },
         { t: 'p', h: 'Het vakje <b>"Geen factuur maken"</b> vink je alleen aan bij <b>garantie of terugkomwerk</b>. Twijfel je? Niet aanvinken en even bellen.' },
+        { t: 'p', h: 'Staat bij de opdracht het label <b>"Geen factuur"</b> (bijvoorbeeld werk uit een offerte)? Dan staat het vakje al aan en kan je het niet uitzetten. Je kiest geen betaalmethode.' },
         { t: 'tip', h: '<b>Geen internet op de werf?</b> Gewoon versturen. De werkbon komt in de <b>wachtrij</b> en vertrekt vanzelf zodra je weer internet hebt. Zie ' + L('offline', 'Geen internet?') + '.' },
         { t: 'faq', items: [
             ['Ik heb iets verkeerd ingevuld en al verstuurd.', 'Ga naar Klaar → tik op die werkbon → geef een correctie door. Het origineel blijft staan; kantoor ziet het verschil netjes.'],

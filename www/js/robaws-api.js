@@ -4291,6 +4291,23 @@ const RobawsAPI = {
         return false;
     },
 
+    /** v465: staat het vinkje "Geen factuur" (extraveld op de dagplanning, Selectievakje) aan? Bv. een technieker voert
+     *  een offerte uit: dan wordt er op het einde geen factuur gemaakt. Sleutel met "geen" en "factuur" erin; zelfde
+     *  waarden als "Foto's verplicht". */
+    geenFactuurUit(ef) {
+        if (!ef || typeof ef !== 'object') return false;
+        for (const k of Object.keys(ef)) {
+            const kl = k.toLowerCase();
+            if (kl.indexOf('geen') < 0 || kl.indexOf('factuur') < 0) continue;
+            const f = ef[k];
+            if (f === true) return true;
+            if (f && typeof f === 'object' && f.booleanValue === true) return true;
+            const s = String((f && typeof f === 'object' ? (f.stringValue ?? f.value) : f) ?? '').trim().toLowerCase();
+            if (s === 'true' || s === 'ja' || s === '1' || s === 'yes' || s === 'x') return true;
+        }
+        return false;
+    },
+
     /** v432: de code van het sleutelkluisje op de werf = extraveld "Sleutelkluis code" (Tekst) op het PROJECT. Sleutel met
      *  "sleutelkluis" erin (hoofdletters maken niet uit); leeg = null. */
     sleutelkluisUit(ef) {
@@ -5519,6 +5536,7 @@ const RobawsAPI = {
             // van het list-item, daarna eventueel overschreven door het detail-item.
             let planRegie = (item.timeAndMaterial === true);
             let planFotos = this.fotosVerplichtUit(item.extraFields);   // v430: vinkje "Foto's verplicht"
+            let planGeenFactuur = this.geenFactuurUit(item.extraFields);   // v465: vinkje "Geen factuur"
             try {
                 const fullItem = await this.get(`planning-items/${item.id}`);
                 if (fullItem.code === 200 && fullItem.data) {
@@ -5531,6 +5549,7 @@ const RobawsAPI = {
                     // stringValue ("true"/"ja"/"1"/"x") als aangevinkt.
                     const _ef = fullItem.data.extraFields || item.extraFields || {};
                     if (fullItem.data.extraFields) planFotos = this.fotosVerplichtUit(fullItem.data.extraFields);
+                    if (fullItem.data.extraFields) planGeenFactuur = this.geenFactuurUit(fullItem.data.extraFields);
                     for (const _k of Object.keys(_ef)) {
                         const _kl = _k.toLowerCase();
                         if (_kl.includes('regie') && _kl.includes('monteur')) {
@@ -5566,6 +5585,7 @@ const RobawsAPI = {
                 projectId: item.projectId != null ? String(item.projectId) : null,   // v400: werkpakket-keuze (nacalculatie)
                 timeAndMaterial: planRegie,   // v182: regie komt ENKEL van de dagplanning
                 fotosVerplicht: planFotos,    // v430: werkbon pas versturen met minstens één foto
+                geenFactuur: planGeenFactuur, // v465: werkbon versturen zonder factuur (bv. offertewerk)
                 client: null,
                 endClient: null,  // v102+: ook eindklant ophalen
                 sleutelkluis: null,   // v432: code van het sleutelkluisje (extraveld op het project)

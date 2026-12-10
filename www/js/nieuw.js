@@ -14,6 +14,9 @@
 (function (root) {
     'use strict';
     var LIJST = [
+        { v: 465, datum: '2026-12-10', items: [
+            { s: 'nieuw', rol: ['technieker'], titel: 'Werk zonder factuur', tekst: 'Soms voer je werk uit een offerte uit. Dan staat bij de opdracht het label Geen factuur. Op de werkbon staat het vakje Geen factuur maken dan al aan. Je kiest geen betaalmethode en de klant betaalt niets. Je verstuurt de werkbon gewoon.' }
+        ] },
         { v: 464, datum: '2026-12-09', items: [
             { s: 'nieuw', titel: 'Je nummerplaat voor parkeren', tekst: 'Rij je meestal met dezelfde wagen? Zet de nummerplaat dan in je profiel bij Instellingen. De P-knop vult ze daarna altijd zelf in. Andere wagen? Pas de nummerplaat gewoon aan op het parkeerscherm.' }
         ] },

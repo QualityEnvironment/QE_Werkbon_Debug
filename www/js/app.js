@@ -3296,6 +3296,10 @@ const app = {
                 ? `<span class="wo-foto-tag ok" title="Foto's verplicht: ${nFoto} toegevoegd">${this.icon('camera', { size: 13 })} Foto's ✓</span>`
                 : `<span class="wo-foto-tag" title="Voeg minstens één foto toe voor je de werkbon verstuurt">${this.icon('camera', { size: 13 })} Foto's verplicht</span>`;
         }
+        // v465: "Geen factuur" op de dagplanning (technieker: geen betaling bij deze werkbon)
+        const gfChip = (wo.geenFactuur && !this.isMonteur())
+            ? `<span class="wo-gf-tag" title="Op de dagplanning staat Geen factuur: er wordt geen factuur gemaakt">Geen factuur</span>`
+            : '';
         // v409: laden-&-lossen-uren die op deze werkbon wachten tot hij verstuurd is
         let lnlChip = '';
         try {
@@ -3314,7 +3318,7 @@ const app = {
                         ${wo.summary ? `<div style="font-size:13px;color:var(--qe-darkblue);font-weight:500;margin:2px 0">${this.escapeHtml(wo.summary)}</div>` : ''}
                         ${address ? `<div class="wo-address">${this.icon('map-pin', { size: 14 })} ${this.escapeHtml(address)}</div>` : ''}
                         ${wo.sleutelkluis ? `<div class="wo-kluis" title="Code van het sleutelkluisje op de werf">🔑 Sleutelkluis <b>${this.escapeHtml(wo.sleutelkluis)}</b></div>` : ''}
-                        <span class="wo-type ${type}">${typeLabel}</span>${regieChip}${fotoChip}${lnlChip}
+                        <span class="wo-type ${type}">${typeLabel}</span>${regieChip}${fotoChip}${gfChip}${lnlChip}
                         ${orderNr ? `<span style="margin-left:6px;font-size:11px;color:var(--qe-purple);font-weight:500">${this.escapeHtml(orderNr)}</span>` : ''}
                         ${histBadge}
                         ${hasMaterials || hasHours ? `<span style="margin-left:6px;font-size:11px;color:var(--qe-green)">${this.icon('check', { size: 12, style: 'vertical-align:-2px' })} In bewerking</span>` : ''}
@@ -5619,6 +5623,8 @@ const app = {
     /** v329: melding aan de zaakvoerder bij "Geen factuur maken" — best
      *  effort, blokkeert de werkbon nooit. */
     async _verstuurGeenFactuurMelding(wo, workOrderId) {
+        // v465: het bureel vinkte "Geen factuur" aan op de dagplanning: dan is er niets te melden
+        if (wo && wo.geenFactuur) return;
         try {
             await RobawsAPI.sendMailViaRobaws('work-orders/' + workOrderId, {
                 subject: 'Werk zonder factuur — ' + ((wo.client && wo.client.name) || 'klant onbekend'),
@@ -8158,7 +8164,7 @@ const app = {
         // ALLE volgende werkbonnen: de technieker koos een betaalmethode maar
         // de flow stopte stil zonder factuur en zonder betaalscherm.
         const noInvEl = document.getElementById('wbNoInvoice');
-        if (noInvEl) noInvEl.checked = false;
+        if (noInvEl) { noInvEl.checked = false; noInvEl.disabled = false; }
         const pmSection = document.getElementById('wbPaymentMethodSection');
         const pmEmailSection = document.getElementById('wbOverschrijvingEmail');
         const btn = document.getElementById('btnSubmitWerkbon');
@@ -8190,6 +8196,8 @@ const app = {
                 btn.disabled = true; // Pas actief na betaalmethode selectie
             }
         }
+        // v465: vinkje "Geen factuur" op de dagplanning (bv. een offerte uitvoeren) = vakje staat al aan en vast
+        this._geenFactuurVanPlanning();
 
         // Bewaar vatTariffId op currentWO voor factuur-aanmaak.
         // v210: het tarief-ID van de KLANT is de bron van waarheid — de oude
@@ -8544,6 +8552,24 @@ const app = {
         if (pm) pm.style.display = checked ? 'none' : '';
         const btn = document.getElementById('btnSubmitWerkbon');
         if (btn) btn.disabled = checked ? false : !this._selectedPaymentMethod;
+    },
+
+    /** v465: staat op de dagplanning het vinkje "Geen factuur" (het bureel beslist, bv. de technieker voert een offerte
+     *  uit)? Dan staat "Geen factuur maken" al aan en kan de technieker het niet uitzetten. Daarna loopt alles zoals bij
+     *  "Geen factuur maken": geen betaalmethode, geen factuur, ook in de wachtrij zonder internet. */
+    _geenFactuurVanPlanning() {
+        const el = document.getElementById('wbNoInvoice');
+        const uitleg = document.getElementById('wbNoInvoiceUitleg');
+        const vast = !!(this.currentWO && this.currentWO.geenFactuur) && !this.isMonteur();
+        if (uitleg) uitleg.textContent = vast
+            ? 'Zo gevraagd op de dagplanning. Er wordt geen factuur gemaakt.'
+            : 'Voor garantie of terugkomwerk door gebreken. De werkbon wordt verstuurd zonder factuur.';
+        if (!el) return;
+        el.disabled = vast;
+        if (vast) {
+            el.checked = true;
+            this.toggleNoInvoice(true);
+        }
     },
 
     // ========================================
