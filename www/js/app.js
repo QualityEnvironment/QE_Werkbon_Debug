@@ -450,7 +450,10 @@ const app = {
             }
             const data = await res.json();
             if (!data.known) {
-                errorEl.textContent = 'Onbekend e-mailadres';
+                // v466: zonder antwoord van de server weten we niet of het adres bestaat
+                errorEl.textContent = data.geenVerbinding
+                    ? (data.geenNet ? 'Geen internet. Zet wifi of mobiele data aan en probeer opnieuw.' : 'De server antwoordt nu niet. Probeer zo meteen opnieuw.')
+                    : 'Onbekend e-mailadres';
                 return;
             }
 

@@ -14,6 +14,9 @@
 (function (root) {
     'use strict';
     var LIJST = [
+        { v: 466, datum: '2026-12-11', items: [
+            { s: 'opgelost', titel: 'Aanmelden zonder internet', tekst: 'Heb je geen internet bij het aanmelden, dan zegt de app nu Geen internet. Vroeger stond er Onbekend e-mailadres, ook als je adres wel juist was. Zet wifi of mobiele data aan en probeer opnieuw.' }
+        ] },
         { v: 465, datum: '2026-12-10', items: [
             { s: 'nieuw', rol: ['technieker'], titel: 'Werk zonder factuur', tekst: 'Soms voer je werk uit een offerte uit. Dan staat bij de opdracht het label Geen factuur. Op de werkbon staat het vakje Geen factuur maken dan al aan. Je kiest geen betaalmethode en de klant betaalt niets. Je verstuurt de werkbon gewoon.' }
         ] },

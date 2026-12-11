@@ -188,6 +188,9 @@ const APIBridge = {
             // bundel-key is uit de code). De Worker doet deze lookup met zijn
             // eigen secrets. Faalt hij (oude Worker / geen net), dan valt de
             // code hieronder terug op de directe Robaws-poging + lokale map.
+            // v466 (Levi 11 dec 2026: "er was geen internet, dit is verwarrend"): kon de Worker niet
+            // antwoorden, dan weten we NIET of het adres bestaat → nooit "Onbekend e-mailadres" tonen.
+            let werkerFout = null;
             try {
                 const wr = await fetch(RobawsAPI.WORKER_AUTH_URL + '/auth/check-email', {
                     method: 'POST',
@@ -199,11 +202,14 @@ const APIBridge = {
                     console.log('[APIBridge] check-email via kluis:', email, 'known:', wj.known, 'hasPin:', wj.hasPin);
                     return this.jsonResponse({ known: !!wj.known, hasPin: !!wj.hasPin });
                 }
+                werkerFout = 'HTTP ' + wr.status;
             } catch (_e) {
+                werkerFout = (_e && _e.message) || 'netwerk';
                 console.warn('[APIBridge] check-email via kluis mislukt — terugval');
             }
-            // Via Robaws checken — lijst-endpoint bevat extraFields
-            try {
+            const geenNet = !!werkerFout && /failed to fetch|net::err|networkerror|network request failed|load failed|timeout|abort/i.test(werkerFout);
+            // Via Robaws checken — lijst-endpoint bevat extraFields (zonder internet heeft dat geen zin)
+            if (!geenNet) try {
                 let found = null;
                 const res = await RobawsAPI.get(`employees?email=${encodeURIComponent(email)}&limit=10`);
                 const items = (res.data && res.data.items) || [];
@@ -286,6 +292,7 @@ const APIBridge = {
             if (knownLocal) {
                 return this.jsonResponse({ known: true, hasPin: true });   // v415: zie hierboven
             }
+            if (werkerFout) return this.jsonResponse({ known: false, geenVerbinding: true, geenNet: geenNet }, 200);
             return this.jsonResponse({ known: false }, 200);
         }
 
