@@ -14,6 +14,10 @@
 (function (root) {
     'use strict';
     var LIJST = [
+        { v: 468, datum: '2026-12-15', items: [
+            { s: 'beter', hoofdstuk: 'uitklokken', titel: 'Geen pauze op een korte dag', tekst: 'Werk je op een dag minder dan 4 uur, dan gaat er geen pauze meer af. Werk je in twee keer, dan telt de app de hele dag samen. Vanaf 4 uur gaat je pauze er één keer af.' },
+            { s: 'beter', titel: 'Opnieuw beginnen werken', tekst: 'Klokte je uit aan het bureau en begin je later toch weer te werken? Dan vervalt het woon-werkverkeer dat al genoteerd was. Eindigt je dag op het bureau, dan vraagt de app het opnieuw.' }
+        ] },
         { v: 467, datum: '2026-12-15', items: [
             { s: 'beter', hoofdstuk: 'uitklokken', titel: 'Eén tag aan het bureau', tekst: 'Je hebt aan het bureau nog maar één tag nodig: de gewone tag. Ben je al uitgeklokt en scan je opnieuw, dan vraagt de app wat je komt doen. Kies Opnieuw werken, Laden en lossen of Woon-werkverkeer. Klaar met laden en lossen? Scan dezelfde tag nog eens. De oude tags werken voorlopig ook nog.' }
         ] },

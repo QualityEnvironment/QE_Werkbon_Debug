@@ -1696,7 +1696,7 @@ window.QEClock = {
      *  de bewaarde, anders 60); een technieker in de monteur-rol 45 (v326); maar één keer per dag: een tweede
      *  sessie krijgt 0 (v214). De Robaws-regel (eerder blok op de klok-werkbon = pauze al genomen, v327) zit
      *  in _clockOut en in nettoVoorUitklok. */
-    pauzeVoorSessie(session) {
+    _pauzeVanDeDag() {
         let minuten = this._personalPauze;
         let bron = 'config';
         if (!minuten && minuten !== 0) {
@@ -1723,22 +1723,55 @@ window.QEClock = {
                 bron = 'monteur-rol (45)';
             }
         } catch (_) {}
-        // v214: pauze maar ÉÉN keer per dag aftrekken. Bij een tweede sessie (ochtend + namiddag op dezelfde
-        // werkbon) werd de volledige pauze voorheen bij ELKE uitklok opnieuw afgetrokken.
-        const isFirstSessionOfDay = !(((session && session.completedSessions) || []).length > 0);
-        if (!isFirstSessionOfDay && minuten > 0) {
-            console.log('[Clock] pauze al toegepast bij eerdere sessie vandaag — nu 0 (was ' + minuten + 'min)');
-            minuten = 0;
-            bron = 'reeds toegepast (sessie 2+)';
-        }
         return { minuten, bron };
     },
 
-    /** v422: som van de uren van de getimede blokken van deze werknemer die VÓÓR dit uitklok-blok begonnen
-     *  (artikel 185, geen ziek/verlof) = zelfde lezing als exPrevHours in _clockOut. */
-    _eerdereBlokUren(items, employeeId, entryStartMin) {
+    /** v468 (keuze Levi 15 dec 2026: "onder de 4u hoeft geen pauze af"): korter dan dit op een hele dag = geen pauze. */
+    PAUZE_VANAF_MIN: 240,
+
+    /** v468: de pauze telt per DAG, niet per blok. Alle werkblokken van de dag samen (bruto, zonder laden en lossen):
+     *  onder 4 uur geen pauze, anders precies één keer de volledige pauze, ook als het eerste blok korter was.
+     *  Staat er al pauze op een blok (ook een andere, door het bureel gezet), dan komt er niets meer bij.
+     *  eerder = { bruto, pauze } van de blokken die er al staan; blokMin = bruto minuten van dit blok.
+     *  → { minuten: pauze in dit blok, inEerder: pauze die in een blok van daarvoor moet (dit blok is te kort) } */
+    pauzeVerdelen(dagPauze, eerder, blokMin) {
+        const e = eerder || { bruto: 0, pauze: 0 };
+        const blok = Math.max(0, blokMin || 0);
+        const nodig = (e.bruto + blok >= this.PAUZE_VANAF_MIN) ? Math.max(0, dagPauze || 0) : 0;
+        const rest = e.pauze > 0 ? 0 : nodig;
+        if (!rest) return { minuten: 0, inEerder: 0 };
+        // past ze niet in dit blok, dan gaat ze in het langste blok van daarvoor
+        return (rest < blok || !(e.bruto > 0)) ? { minuten: Math.min(rest, blok), inEerder: 0 } : { minuten: 0, inEerder: rest };
+    },
+
+    /** De pauze van deze uitklok. eerder = _eerdereBlokken(...) uit Robaws; null = niet gelezen → de sessies op het toestel. */
+    pauzeVoorSessie(session, blokMin, eerder) {
+        const dag = this._pauzeVanDeDag();
+        const e = eerder || this._eerdereSessies(session);
+        const v = this.pauzeVerdelen(dag.minuten, e, blokMin);
+        const bron = v.minuten ? dag.bron : v.inEerder ? 'in het vorige blok'
+            : (e.bruto + (blokMin || 0) < this.PAUZE_VANAF_MIN) ? 'korter dan 4 uur' : 'reeds toegepast (' + (eerder ? 'Robaws-blok' : 'sessie 2+') + ')';
+        return { minuten: v.minuten, inEerder: v.inEerder, bron: bron };
+    },
+
+    /** v468: bruto minuten en pauze van de sessies van vandaag volgens het toestel (vangnet als Robaws niet leesbaar is). */
+    _eerdereSessies(session) {
+        const uit = { bruto: 0, pauze: 0, langste: null };
+        const min = (t) => { const m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null; };
+        for (const c of ((session && session.completedSessions) || [])) {
+            const s = min(c.entryStart || c.startTime), e = min(c.entryEnd || c.endTime), u = (parseFloat(c.hours) || 0) * 60;
+            const bruto = (s != null && e != null && e > s) ? e - s : u;
+            uit.bruto += bruto;
+            uit.pauze += c.pauseMinutes != null ? (Number(c.pauseMinutes) || 0) : Math.max(0, bruto - u);
+        }
+        return uit;
+    },
+
+    /** v422/v468: de getimede werkblokken van deze werknemer die VÓÓR dit uitklok-blok begonnen (artikel 185, geen
+     *  ziek/verlof, geen laden en lossen) → { bruto, pauze, langste: { id, netto, pauze } }. */
+    _eerdereBlokken(items, employeeId, entryStartMin) {
         const ART = RobawsAPI.WERKUUR_ARTICLE_IDS.monteurProject;
-        let som = 0;
+        const uit = { bruto: 0, pauze: 0, langste: null };
         for (const te of (Array.isArray(items) ? items : [])) {
             if (!te) continue;
             const aId = te.articleId || (te.article && te.article.id);
@@ -1747,9 +1780,18 @@ window.QEClock = {
             if (String(te.employeeId || '') !== String(employeeId || '')) continue;
             if (te.startTime == null) continue;
             const sMin = (te.startTime.hour || 0) * 60 + (te.startTime.minute || 0);
-            if (sMin < entryStartMin) som += (parseFloat(te.hours) || 0);
+            if (sMin >= entryStartMin) continue;
+            let pz = parseInt(te.breakMinutes, 10) || 0;
+            const eMin = te.endTime != null ? (te.endTime.hour || 0) * 60 + (te.endTime.minute || 0) : null;
+            const bruto = (eMin != null && eMin > sMin) ? eMin - sMin : Math.round((parseFloat(te.hours) || 0) * 60) + pz;
+            // uren lager dan het blok lang is = daar ging al pauze af, ook als ze niet als pauze genoteerd staat
+            const u = parseFloat(te.hours);
+            if (!pz && isFinite(u) && bruto - u * 60 >= 5) pz = Math.round(bruto - u * 60);
+            uit.bruto += bruto;
+            uit.pauze += Math.min(pz, bruto);
+            if (te.id != null && (!uit.langste || bruto - pz > uit.langste.netto)) uit.langste = { id: te.id, netto: bruto - pz, pauze: pz };
         }
-        return Math.round(som * 100) / 100;
+        return uit;
     },
 
     /** v422: de NETTO-uren van deze uitklok, precies zoals _clockOut ze zal boeken (dezelfde grenzen via
@@ -1759,21 +1801,19 @@ window.QEClock = {
      *  Geeft { entryStartMin, entryEndMin, entryStart, entryEnd, endTimeRaw, pauze, pauzeBron, netMin }. */
     async nettoVoorUitklok(session, endTimeRaw) {
         const et = this.berekenEntryTijden(session, endTimeRaw);
-        const pz = this.pauzeVoorSessie(session);
-        let pauze = pz.minuten || 0;
-        let bron = pz.bron;
-        // v327-regel: staat er vandaag al een eerder getimed blok van deze werknemer op de klok-werkbon, dan
-        // zat de pauze daar al in. Lezen mislukt = de lokale regel blijft (zoals _clockOut).
-        if (pauze > 0 && session && session.workOrderId) {
+        // v468: de pauze per dag, met de blokken die al in Robaws staan. Lezen mislukt = de sessies op het
+        // toestel (zoals _clockOut).
+        const blokMin = et.entryEndMin - et.entryStartMin;
+        let eerder = null;
+        if (session && session.workOrderId) {
             try {
                 const exRes = await RobawsAPI.get(`work-orders/${session.workOrderId}/time-entries?limit=100`, { bypassCache: true });
                 const items = (exRes && exRes.data && (exRes.data.items || exRes.data)) || [];
-                if (this._eerdereBlokUren(items, session.employeeId, et.entryStartMin) > 0) {
-                    pauze = 0;
-                    bron = 'reeds toegepast (Robaws-blok)';
-                }
+                if (exRes && exRes.code === 200 && Array.isArray(items)) eerder = this._eerdereBlokken(items, session.employeeId, et.entryStartMin);
             } catch (_) { /* lokale regel blijft */ }
         }
+        const pz = this.pauzeVoorSessie(session, blokMin, eerder);
+        const pauze = pz.minuten || 0, bron = pz.bron;
         const netMin = Math.max(0, et.entryEndMin - et.entryStartMin - pauze);
         return Object.assign({}, et, { endTimeRaw: endTimeRaw, pauze: pauze, pauzeBron: bron, netMin: netMin });
     },
@@ -1832,7 +1872,9 @@ window.QEClock = {
 
         // Pauze ophalen (v56 logica) — v422: de gedeelde regel (pauzeVoorSessie), zodat de uren-overname
         // naar de werkbonnen exact dezelfde pauze aftrekt (persoonlijk / monteur-rol 45 / 1× per dag).
-        const _pz = this.pauzeVoorSessie(session);
+        // v468: per dag; de blokken van eerder vandaag komen hieronder uit Robaws.
+        const _etPauze = this.berekenEntryTijden(session, endTimeRaw);
+        let _pz = this.pauzeVoorSessie(session, _etPauze.entryEndMin - _etPauze.entryStartMin, null);
         let pauseMinutes = _pz.minuten;
         let pauseSource = _pz.bron;
 
@@ -2012,6 +2054,7 @@ window.QEClock = {
         //    tijden), zodat we die kunnen HERREKENEN i.p.v. delta's te stapelen
         let exTimedStarts = null;   // Set van startminuten
         let exPrevHours = null;     // som uren van blokken vóór entryStartMin
+        let exEerder = null;        // v468: bruto en pauze van die blokken
         let exUntimed = null;       // [{id, hours, isOver}]
         let exAfwUren = 0;          // v421: ziek/verlof voor de rest van de dag (door het bureel)
         try {
@@ -2052,6 +2095,7 @@ window.QEClock = {
                 }
             }
             exPrevHours = Math.round(exPrevHours * 100) / 100;
+            if (exRes.code === 200) exEerder = this._eerdereBlokken(exItems, session.employeeId, entryStartMin);
         } catch (_) {
             exTimedStarts = null; exPrevHours = null; exUntimed = null;
             /* check faalt → normaal posten (oude gedrag) */
@@ -2062,12 +2106,24 @@ window.QEClock = {
         // completedSessions kunnen leeg zijn (toestelwissel, heropende dag
         // na een handmatige 2e inklok) terwijl het ochtendblok de pauze al
         // bevatte — de pauze werd dan DUBBEL afgetrokken.
-        if (pauseMinutes > 0 && exPrevHours != null && exPrevHours > 0) {
-            console.log('[Clock] pauze al toegepast (eerder blok in Robaws) — nu 0 (was ' + pauseMinutes + 'min)');
-            pauseMinutes = 0;
-            pauseSource = 'reeds toegepast (Robaws-blok)';
-            klantMinutes = entryEndMin - entryStartMin;
+        // v468: uit Robaws = de hele dag samen (onder 4 uur geen pauze, anders precies één keer).
+        if (exEerder) {
+            _pz = this.pauzeVoorSessie(session, entryEndMin - entryStartMin, exEerder);
+            pauseMinutes = _pz.minuten;
+            pauseSource = _pz.bron;
+            klantMinutes = entryEndMin - entryStartMin - pauseMinutes;
             klantHours = Math.max(0, klantMinutes / 60);
+            if (_pz.inEerder && exEerder.langste) {
+                // dit blok is te kort voor de pauze: ze gaat in het langste blok van daarvoor (er is nog niets
+                // geboekt; mislukt dit, dan is een nieuwe scan veilig)
+                const l = exEerder.langste;
+                const erbij = Math.min(_pz.inEerder, l.netto);
+                try { await RobawsAPI.zetPauzeOpTijdsregel(session.workOrderId, l.id, l.pauze + erbij); }
+                catch (e) {
+                    return { ok: false, refresh: false, message: 'Uitklokken mislukt:\n' + this._netFout((e && e.message) || 'de pauze kon niet bewaard worden') + '\nScan opnieuw.' };
+                }
+                exPrevHours = Math.max(0, Math.round((exPrevHours - erbij / 60) * 100) / 100);
+            }
         }
 
         // v251: dag-totaal VÓÓR het posten bepalen — zowel de >8u-split als de
@@ -3721,7 +3777,7 @@ window.QEClock = {
 
         // Bestaande entries: eerder gepresteerde blokken + aanvulling-entries
         const ART = RobawsAPI.WERKUUR_ARTICLE_IDS.monteurProject;
-        let prevHours = 0, lastEndMin = null;
+        let prevHours = 0, lastEndMin = null, aantalBlokken = 0, teItems = [];
         let afwUren = 0;   // v421: ziek/verlof voor de rest van de dag (door het bureel)
         const untimed = [];
         const exStartSet = new Set();  // v324: per-blok-idempotency (zoals _clockOut)
@@ -3730,6 +3786,7 @@ window.QEClock = {
         try {
             const teRes = await RobawsAPI.get(`work-orders/${wo.id}/time-entries?limit=100`, { bypassCache: true });
             const items = (teRes.data && (teRes.data.items || teRes.data)) || [];
+            teItems = items;
             for (const te of items) {
                 if (RobawsAPI.urenAfwSoort(te)) {
                     // v421: geen werk en geen aanvulling, maar wel mee om aan 8 u te komen
@@ -3742,6 +3799,7 @@ window.QEClock = {
                 if (String(te.employeeId || '') !== String(att.employeeId || '')) continue;
                 if (te.startTime != null && te.endTime != null) {
                     prevHours += (parseFloat(te.hours) || 0);
+                    aantalBlokken++;
                     const e2 = (te.endTime.hour || 0) * 60 + (te.endTime.minute || 0);
                     if (lastEndMin == null || e2 > lastEndMin) lastEndMin = e2;
                     exStartSet.add((te.startTime.hour || 0) * 60 + (te.startTime.minute || 0));
@@ -3758,7 +3816,7 @@ window.QEClock = {
         } catch (_) { /* zonder entry-info: behandelen als eerste blok */ }
 
         // Starttijd bepalen: eerste blok = Ingeklokt-veld; extra blok = vanHHMM
-        const isExtraBlok = prevHours > 0;
+        const isExtraBlok = aantalBlokken > 0;   // v468: ook na een blok van 0 uur (vroeger: prevHours > 0)
         let startRaw;
         let alleenAfsluiten = false;
         if (isExtraBlok) {
@@ -3823,7 +3881,16 @@ window.QEClock = {
         const entryEnd = fromMin(entryEndMin);
 
         // v214-regel: pauze maar één keer per dag — extra blok = 0 pauze
-        const pauseMinutes = isExtraBlok ? 0 : (att.pauze == null ? 60 : att.pauze);
+        // v468: per dag (onder 4 uur geen pauze, anders precies één keer), zelfde regel als _clockOut
+        const _eerderMan = this._eerdereBlokken(teItems, att.employeeId, entryStartMin);
+        const _pzMan = this.pauzeVerdelen(att.pauze == null ? 60 : att.pauze, _eerderMan, entryEndMin - entryStartMin);
+        const pauseMinutes = _pzMan.minuten;
+        if (_pzMan.inEerder && _eerderMan.langste) {
+            const l = _eerderMan.langste, erbij = Math.min(_pzMan.inEerder, l.netto);
+            try { await RobawsAPI.zetPauzeOpTijdsregel(wo.id, l.id, l.pauze + erbij); }
+            catch (e) { return { ok: false, message: 'Uitklokken mislukt: ' + ((e && e.message) || e) }; }
+            prevHours = Math.max(0, Math.round((prevHours - erbij / 60) * 100) / 100);
+        }
         const klantMinutes = entryEndMin - entryStartMin - pauseMinutes;
         const klantHours = Math.max(0, klantMinutes / 60);
         const dayKlant = Math.round((prevHours + klantHours) * 100) / 100;

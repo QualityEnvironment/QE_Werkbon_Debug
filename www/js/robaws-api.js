@@ -8469,6 +8469,36 @@ const RobawsAPI = {
      * vers GET vóór full-replace, logicId MEE (v323), 400/422-herkansing
      * zonder, en hard falen op non-2xx (nooit stil succes).
      */
+    /** v468 (keuze Levi 15 dec 2026): opnieuw inklokken = de dag eindigde toch niet op het bureau. Het genoteerde
+     *  woon-werkverkeer vervalt; bij de laatste tik aan het bureau vraagt de app het opnieuw. Wat het bureel zelf
+     *  toevoegde, blijft staan. Geeft de regel voor de opmerking ('' = niets te laten vervallen). */
+    woonWerkVervalRegel(remark, hhmm) {
+        const ww = this.leesWoonWerk(remark);
+        if (!ww || ww.bron === 'bureel') return '';
+        const S = this._wwStreep();
+        return 'woon-werk: geen' + S + 'opnieuw ingeklokt' + S + '-' + S + (/^\d{1,2}:\d{2}$/.test(String(hhmm || '')) ? hhmm : '');
+    },
+
+    /** v468: de pauze op een tijdsregel die er al staat (het tweede blok was te kort om ze in te zetten).
+     *  Uren = bruto min pauze, dezelfde afronding als addWorkHoursTimeEntry. */
+    async zetPauzeOpTijdsregel(workOrderId, teId, breakMinutes) {
+        const pad = `work-orders/${workOrderId}/time-entries/${teId}`;
+        const r = await this.get(pad, { bypassCache: true });
+        const te = r.data && (r.data.data || r.data);
+        if (r.code !== 200 || !te || !te.startTime || !te.endTime) throw new Error('pauze: tijdsregel lezen (' + r.code + ')');
+        const body = {};
+        for (const [k, v] of Object.entries(te)) {
+            if (['id', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'deletedAt', 'archivedAt', 'lockedAt', '_metadata'].includes(k)) continue;
+            if (v !== null && typeof v === 'object' && !('hour' in v)) continue;
+            body[k] = v;
+        }
+        const min = (t) => (t.hour || 0) * 60 + (t.minute || 0);
+        const uren = Math.max(0, Math.round((min(te.endTime) - min(te.startTime) - breakMinutes) / 60 * 100) / 100);
+        Object.assign(body, { breakMinutes: breakMinutes, hours: uren, billableHours: this._roundUpHalfHour(uren) });
+        const p = await this.put(pad, body);
+        if (p.code !== 200 && p.code !== 201 && p.code !== 204) throw new Error('pauze PUT (' + p.code + ')');
+    },
+
     async reopenTimeRegistration(workOrderId, appendRemark) {
         const getRes = await this.get(`work-orders/${workOrderId}`, { bypassCache: true });
         if (getRes.code !== 200 || !getRes.data) {
@@ -8478,6 +8508,12 @@ const RobawsAPI = {
         wo.extraFields = wo.extraFields || {};
         wo.extraFields['Uitgeklokt'] = { stringValue: '' };
         if (appendRemark) {
+            const uur = (String(appendRemark).match(/(\d{1,2}:\d{2})\s*$/) || [])[1];
+            const verval = this.woonWerkVervalRegel(wo.remark, uur);   // v468
+            if (verval) {
+                appendRemark = verval + '\n' + appendRemark;
+                if (wo.extraFields.Fietsvergoeding && wo.extraFields.Fietsvergoeding.booleanValue) wo.extraFields.Fietsvergoeding.booleanValue = false;
+            }
             const existing = String(wo.remark || '').trim();
             wo.remark = existing ? (existing + '\n' + appendRemark) : appendRemark;
         }
