@@ -7,7 +7,7 @@
  * NFC Tags (3 soorten, beheerd in Robaws extra velden groep "QE Tags"):
  *   - Bureau Tag:           inclocken/uitclocken op kantoor
  *   - Camionet Tags:        inclocken vanuit de wagen (per nummerplaat)
- *   - Bureau Laden & Lossen: aparte tag voor laden/lossen sessies
+ *   - Bureau Laden & Lossen: aparte tag voor laden/lossen sessies (v467: niet meer nodig, de bureau-tag vraagt het)
  *
  * Tijdsregistratie types (Robaws statussen):
  *   - "Op tijd"        eerste scan van de dag, binnen verwachte starttijd
@@ -794,6 +794,20 @@ window.QEClock = {
                     } catch (e) { console.warn('[Clock] gisteren-check faalde:', e && e.message); }
                 }
 
+                // ── v467: ÉÉN TAG AAN HET BUREAU (vraag Levi 14 dec 2026) ──
+                // Werk loopt = uitklokken, laden en lossen loopt = afsluiten, nog niet ingeklokt = inklokken,
+                // al uitgeklokt = vragen: opnieuw werken, laden en lossen of woon-werkverkeer. De aparte
+                // tags voor laden en lossen en woon-werkverkeer blijven daarnaast gewoon werken.
+                let scanNu = null, bureauGelezen = false;
+                if (tag.type === 'bureau') {
+                    const b = await this._bureauScan(session, { show: showLoad, hide: hideLoad });
+                    if (b.stop) { scanResult = b.resultaat || null; return; }
+                    session = b.session;
+                    scanNu = b.nu;
+                    bureauGelezen = !!b.gelezen;
+                    if (b.tag) tag = b.tag;
+                }
+
                 // ── LADEN & LOSSEN ──
                 if (tag.type === 'laden_lossen') {
                     // v409 (vraag Levi): afsluiten kan ALLEEN met een werf. Het
@@ -822,13 +836,13 @@ window.QEClock = {
                         }
                     }
                     showLoad();
-                    scanResult = await this._handleLadenLossen(session, tag, { werf: llWerf, ui: { show: showLoad, hide: hideLoad } });
+                    scanResult = await this._handleLadenLossen(session, tag, { werf: llWerf, ui: { show: showLoad, hide: hideLoad }, nu: scanNu });
                     return;
                 }
 
                 // ── v417: WOON-WERKVERKEER-TAG (terug op het bureau) ──
                 if (tag.type === 'woonwerk') {
-                    scanResult = await this._handleWoonWerk(session, tag, { show: showLoad, hide: hideLoad });
+                    scanResult = await this._handleWoonWerk(session, tag, { show: showLoad, hide: hideLoad }, scanNu);
                     return;
                 }
 
@@ -838,7 +852,8 @@ window.QEClock = {
                 // herbouw werd een uitklok-scan dan stil een 2e INKLOK
                 // ("gelukt!"), bleef de dag open en verdwenen de ochtenduren
                 // in de 23:45-afsluiting van de dag erna (gemeten 24-25 aug).
-                if (!session.active) {
+                // v467: bij de bureau-tag is Robaws hierboven al gelezen (_bureauScan)
+                if (!session.active && !bureauGelezen) {
                     try {
                         await this.syncWithRobaws();
                         const s2 = this.getSession();
@@ -978,7 +993,7 @@ window.QEClock = {
                     if (!ja) { if (window.app && app.toast) app.toast('Niet ingeklokt'); return; }
                 }
                 showLoad('Locatie zoeken…');   // v386: eerst de locatie, daarna Robaws
-                scanResult = await this._clockIn(session, tag);
+                scanResult = await this._clockIn(session, tag, { nu: scanNu });
             } finally {
                 // v126: loading-spinner uit voor de SUCCES/MISLUKT overlay opent
                 if (window.app && typeof app.hideScanLoading === 'function') {
@@ -1035,8 +1050,9 @@ window.QEClock = {
     // INCLOCKEN (v58: maakt Tijdsregistratie-werkbon aan)
     // =============================================
 
-    async _clockIn(session, tag) {
-        const now = await this._getNow();
+    async _clockIn(session, tag, opties) {
+        // v467: na de vraag aan het bureau telt het uur van de SCAN, niet dat van de tik
+        const now = (opties && opties.nu) || await this._getNow();
         const time = this._localTime(now);
 
         // v62: Robaws is leidend. Check eerst of er VANDAAG al een werkbon
@@ -1144,6 +1160,7 @@ window.QEClock = {
         session.employeeId = empId;
         session.employeeName = empName;
         session.active = true;
+        session.llZonderWerk = false;
         session.startTime = time;
         session.startISO = now.toISOString();
         session.tagType = tag.type;
@@ -1392,6 +1409,60 @@ window.QEClock = {
     },
 
     // =============================================
+    // v467 (vraag Levi 14 dec 2026): ÉÉN TAG AAN HET BUREAU
+    // De bureau-tag doet wat bij de stand van de dag hoort. Alleen als de werkdag al uitgeklokt is,
+    // vraagt de app wat de werknemer komt doen. De stand komt uit Robaws (live), nooit enkel van het
+    // toestel: anders wordt een uitklok op een ander toestel hier stil een tweede inklok.
+    // =============================================
+    VRAAG_GELDIG_MIN: 5,   // zo lang telt het uur van de scan; daarna opnieuw scannen
+
+    /** Loopt er volgens het toestel zeker een werkblok? Laden en lossen zet session.active ook aan (v73):
+     *  dan (llZonderWerk) beslist Robaws, anders zou die scan de werkdag nog eens uitklokken. */
+    _werkLooptLokaal(session) {
+        return !!(session && session.active && !session.llActive && !session.llZonderWerk);
+    },
+
+    /** → { session, nu, gelezen, tag } = verder met deze sessie (en eventueel deze tag), of
+     *    { stop: true, resultaat } = niets doen (resultaat = melding, of niets). */
+    async _bureauScan(session, ui) {
+        const nu = await this._getNow();
+        if (this._werkLooptLokaal(session)) return { session: session, nu: null, gelezen: false };   // uitklokken
+        if (ui && ui.show) ui.show('Je dag nakijken…');
+        const gelukt = await this.syncWithRobaws();
+        if (gelukt === false) {
+            return { stop: true, resultaat: { ok: false, refresh: false,
+                message: 'Niet geklokt: kon Robaws niet bereiken om je registratie van vandaag te controleren.\nProbeer opnieuw.' } };
+        }
+        session = this.getSession() || this._newSession();
+        if (session.active) return { session: session, nu: null, gelezen: true };                    // uitklokken
+        if (session.llActive) {
+            return { session: session, nu: nu, gelezen: true, tag: { type: 'laden_lossen', name: 'Laden & Lossen', viaBureau: true } };
+        }
+        const uitgeklokt = !!session.workOrderId && (!!session.endTime || (session.completedSessions || []).length > 0);
+        if (!uitgeklokt || !window.app || typeof app.promptBureauKeuze !== 'function') {
+            return { session: session, nu: nu, gelezen: true };                                      // inklokken
+        }
+        if (ui && ui.hide) ui.hide();
+        let keuze = null;
+        const gevraagd = Date.now();
+        this._vraagOpen = gevraagd;   // een nieuwe scan telt niet zolang dit scherm open staat
+        try {
+            keuze = await app.promptBureauKeuze({ tijd: this._localTime(nu), uitgeklokt: session.endTime || '', woonWerk: session.woonWerk || null });
+        } catch (e) { console.warn('[Clock] bureau-keuze faalde:', e && e.message); }
+        this._vraagOpen = 0;
+        if (keuze && Date.now() - gevraagd > this.VRAAG_GELDIG_MIN * 60000) {
+            if (app.toast) app.toast('Dat duurde te lang. Scan de tag opnieuw.');
+            return { stop: true };
+        }
+        session = this.getSession() || session;   // intussen kan de achtergrond-sync bewaard hebben
+        if (keuze === 'werk') return { session: session, nu: nu, gelezen: true };
+        if (keuze === 'laden') return { session: session, nu: nu, gelezen: true, tag: { type: 'laden_lossen', name: 'Laden & Lossen', viaBureau: true } };
+        if (keuze === 'woonwerk') return { session: session, nu: nu, gelezen: true, tag: { type: 'woonwerk', name: 'Woon-werkverkeer', viaBureau: true } };
+        if (app.toast) app.toast('Niets gekozen. Je blijft uitgeklokt.');
+        return { stop: true };
+    },
+
+    // =============================================
     // v417 (beslissing Levi 5 okt 2026): WOON-WERKVERKEER-TAG
     // De derde tag aan het bureau. Scannen na het uitklokken op de werf =
     // "terug op het bureau, met eigen vervoer naar huis": de app herrekent de
@@ -1403,19 +1474,19 @@ window.QEClock = {
     // ook op het bureau: die scan stelt dezelfde vraag (_lnlWoonWerk, regel
     // "woon-werk: … — tag Laden en lossen — …"); de derde tag is dan niet nodig.
     // =============================================
-    async _handleWoonWerk(session, tag, ui) {
-        const nu = await this._getNow();
+    async _handleWoonWerk(session, tag, ui, scanNu) {
+        const nu = scanNu || await this._getNow();   // v467: uur van de scan
         const tijd = this._localTime(nu);
         const vandaag = this._localDate(nu);
         const vergrendeldTekst = 'Deze dag is al nagekeken door het bureel\n\nVraag het bureel om je woon-werkverkeer toe te voegen.';
         // een lopende laden en lossen eerst afsluiten: die scan stelt de vraag dan zelf
         if (session && session.llActive) {
             return { ok: false, refresh: false,
-                message: 'Laden en lossen loopt nog\n\nScan eerst de tag Laden en lossen om het af te sluiten.' };
+                message: 'Laden en lossen loopt nog\n\nScan eerst de tag Laden en lossen om het af te sluiten. De gewone tag aan het bureau mag ook.' };
         }
         if (session && session.active) {
             return { ok: false, refresh: false,
-                message: 'Je bent nog ingeklokt\n\nKlok eerst uit (op de werf of aan het bureau) en scan daarna de woon-werkverkeer-tag.' };
+                message: 'Je bent nog ingeklokt\n\nKlok eerst uit (op de werf of aan het bureau) en scan daarna de tag aan het bureau.' };
         }
         const user = RobawsAPI.getLoggedInUser();
         const userId = user ? (user.robawsUserId || user.userId) : null;
@@ -1446,7 +1517,8 @@ window.QEClock = {
         }
         if (wo.lockedAt) return { ok: false, refresh: false, message: vergrendeldTekst };
 
-        const r = await this._woonWerkVastleggen(wo, empId, { tijd: tijd, bron: 'tag Woon-werkverkeer', door: 'de woon-werkverkeer-tag', ui: ui });
+        const r = await this._woonWerkVastleggen(wo, empId, { tijd: tijd, bron: (tag && tag.viaBureau) ? 'tag Bureau (woon-werkverkeer)' : 'tag Woon-werkverkeer',
+            door: (tag && tag.viaBureau) ? 'de bureau-tag' : 'de woon-werkverkeer-tag', ui: ui });
         if (r.status === 'nietnu') {
             if (window.app && app.toast) app.toast('Niet geregistreerd — scan opnieuw als je met je eigen vervoer naar huis gaat');
             return null;
@@ -1551,7 +1623,7 @@ window.QEClock = {
      *  woon-werkverkeer-tag (terugrit herrekend naar het bureau, fiets / auto / openbaar vervoer).
      *  Nog ingeklokt (laden 's morgens), al geregistreerd, vergrendeld of een andere dag = niets vragen.
      *  Geeft een extra regel voor het eindscherm ('' = niets te melden). */
-    async _lnlWoonWerk(session, tijd, ui) {
+    async _lnlWoonWerk(session, tijd, ui, viaBureau) {
         if (!window.app || typeof app.promptWoonWerk !== 'function') return '';
         const woId = session && session.workOrderId;
         const empId = String((session && session.employeeId) || '');
@@ -1562,19 +1634,19 @@ window.QEClock = {
             const r = await RobawsAPI.get('work-orders/' + woId, { bypassCache: true });
             if (r.code === 200 && r.data) wo = r.data;
         } catch (_) {}
-        if (!wo) return 'Ga je met je eigen vervoer naar huis? Scan dan nog de woon-werkverkeer-tag.';
+        if (!wo) return 'Ga je met je eigen vervoer naar huis? Scan dan nog eens de tag aan het bureau en kies Woon-werkverkeer.';
         if (String(wo.date || '').slice(0, 10) !== vandaag) return '';
         const ef = wo.extraFields || {};
         if (!(ef.Uitgeklokt && ef.Uitgeklokt.stringValue)) return '';   // nog ingeklokt: de dag eindigt later
         if (RobawsAPI.leesWoonWerk(wo.remark)) return '';               // al geregistreerd (aan het bureau uitgeklokt of de tag)
         if (wo.lockedAt) return '';
-        const r = await this._woonWerkVastleggen(wo, empId, { tijd: tijd, bron: 'tag Laden en lossen', door: 'laden en lossen', kop: 'Laden en lossen klaar', ui: ui });
+        const r = await this._woonWerkVastleggen(wo, empId, { tijd: tijd, bron: viaBureau ? 'tag Bureau (laden en lossen)' : 'tag Laden en lossen', door: 'laden en lossen', kop: 'Laden en lossen klaar', ui: ui });
         if (r.status === 'ok') {
             return 'Woon-werkverkeer opgeslagen: ' + RobawsAPI.WOONWERK_VERVOER[r.vervoer] + (r.km && r.km.ok ? ' · terugrit ' + r.km.terug + ' km' : '');
         }
-        if (r.status === 'nietnu') return 'Woon-werkverkeer niet geregistreerd. Ga je met je eigen vervoer naar huis? Scan dan de woon-werkverkeer-tag.';
+        if (r.status === 'nietnu') return 'Woon-werkverkeer niet geregistreerd. Ga je met je eigen vervoer naar huis? Scan dan de tag aan het bureau en kies Woon-werkverkeer.';
         if (r.vergrendeld) return 'Woon-werkverkeer niet opgeslagen: deze dag is al nagekeken door het bureel. Vraag het bureel om het toe te voegen.';
-        return 'Woon-werkverkeer NIET opgeslagen (' + r.reden + '). Scan de woon-werkverkeer-tag om het opnieuw te proberen.';
+        return 'Woon-werkverkeer NIET opgeslagen (' + r.reden + '). Scan de tag aan het bureau en kies Woon-werkverkeer om het opnieuw te proberen.';
     },
 
     /** v381: de tijdsblok-grenzen van een uitklok — ÉÉN berekening voor de
@@ -1755,7 +1827,7 @@ window.QEClock = {
         // het wel duidelijk in het uitklok-resultaat.
         let openLLNote = '';
         if (session.llActive) {
-            openLLNote = '\n(Let op: Laden & Lossen staat nog open — scan de L&L-tag om dat blok af te sluiten)';
+            openLLNote = '\n(Let op: Laden & Lossen staat nog open — scan de tag aan het bureau om dat blok af te sluiten)';
         }
 
         // Pauze ophalen (v56 logica) — v422: de gedeelde regel (pauzeVoorSessie), zodat de uren-overname
@@ -2346,7 +2418,7 @@ window.QEClock = {
     // =============================================
 
     async _handleLadenLossen(session, tag, opts) {
-        const now = await this._getNow();
+        const now = (opts && opts.nu) || await this._getNow();   // v467: uur van de scan
         const time = this._localTime(now);
         // v409: gekozen werf (dagplanning) — onthouden vóór het schrijven, zodat
         // een herkansing na een fout het scherm met dezelfde keuze opent.
@@ -2478,10 +2550,10 @@ window.QEClock = {
             // Een fout hier raakt de laden en lossen niet meer (die staat al dicht).
             let wwTekst = '';
             try {
-                wwTekst = await this._lnlWoonWerk(session, time, opts && opts.ui);
+                wwTekst = await this._lnlWoonWerk(session, time, opts && opts.ui, !!(tag && tag.viaBureau));
             } catch (e) {
                 console.warn('[Clock] woon-werkverkeer na L&L faalde:', e && e.message);
-                wwTekst = 'Woon-werkverkeer niet geregistreerd. Ga je met je eigen vervoer naar huis? Scan dan de woon-werkverkeer-tag.';
+                wwTekst = 'Woon-werkverkeer niet geregistreerd. Ga je met je eigen vervoer naar huis? Scan dan de tag aan het bureau en kies Woon-werkverkeer.';
             }
 
             return {
@@ -2556,6 +2628,7 @@ window.QEClock = {
         // intact als die al actief was.
         if (!session.active) {
             session.active = true;
+            session.llZonderWerk = true;   // v467: er loopt geen werkblok (zie _werkLooptLokaal)
             session.startTime = session.startTime || llStartRounded;
             session.startISO = session.startISO || now.toISOString();
         }
@@ -3046,7 +3119,7 @@ window.QEClock = {
             wo = await RobawsAPI.getTodaysOpenTimeRegistrationWorkOrder(userId);
         } catch (e) {
             console.warn('[Clock] Robaws sync mislukt — lokale sessie behouden:', e.message);
-            return;
+            return false;   // v467: de bureau-scan moet weten dat dit niet de stand van Robaws is
         }
 
         const sessionKey = this._getSessionKey();
@@ -3111,6 +3184,8 @@ window.QEClock = {
             }
         }
 
+        // v467: voor het vraagscherm aan het bureau ("Staat al genoteerd: Fiets")
+        try { session.woonWerk = (RobawsAPI.leesWoonWerk(wo.remark) || {}).vervoer || null; } catch (_) {}
         session.workOrderId      = wo.id;
         session.dateStr          = (wo.date || '').substring(0, 10);
         session.employeeId       = String(user.robawsEmployeeId);
@@ -3125,6 +3200,7 @@ window.QEClock = {
         session.startTime        = keepLocalStart ? session.startTime
             : ((isActive && lastKlokIn) || ingeklokt || session.startTime);
         session.active           = isActive;
+        session.llZonderWerk     = false;   // v467: active komt nu van Robaws
         // v71: strip klok-in:/klok-uit: prefix EN GPS-deel om enkel tag-naam te krijgen.
         // Sinds v70 begint elke regel met "klok-in: <tag> — <gps> — <tijd>".
         // We pakken regel 1, strippen prefix, en splitsen op em-dash.

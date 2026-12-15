@@ -10828,7 +10828,7 @@ const app = {
             // L&L krijgt voorrang in de hero (zoals de planning-statusbar)
             setHero(session.llStartTime || '––:––', 'var(--purple2)', 'var(--pborder)',
                 'Bezig met Laden & Lossen',
-                'Gestart om ' + (session.llStartTime || '?') + ' — scan de L&L-tag opnieuw om te stoppen');
+                'Gestart om ' + (session.llStartTime || '?') + '. Scan de tag aan het bureau om te stoppen');
         } else if (isActive) {
             const isLate = session.registrationType === 'Te laat';
             const cleanTag = this._publicRemark(session.tagName);
@@ -23607,6 +23607,58 @@ const app = {
             + (soort === 'vink' ? '2.2' : '1.7') + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
     },
 
+    /** v467 (vraag Levi 14 dec 2026): de bureau-tag gescand terwijl de werkdag al uitgeklokt is.
+     *  o = { tijd: 'HH:MM' van de scan, uitgeklokt: 'HH:MM', woonWerk: 'fiets'|'auto'|'ov'|null }
+     *  Resolve: 'werk' | 'laden' | 'woonwerk', of null (Annuleren). */
+    promptBureauKeuze(opts) {
+        const o = opts || {};
+        return new Promise((resolve) => {
+            let m = document.getElementById('bureauKeuze');
+            if (m) m.remove();
+            m = document.createElement('div');
+            m.id = 'bureauKeuze';
+            m.setAttribute('role', 'dialog');
+            m.setAttribute('aria-label', 'Wat kom je doen?');
+            m.style.cssText = 'position:fixed;inset:0;z-index:99998;background:var(--bg,#F4F2ED);overflow-y:auto;-webkit-overflow-scrolling:touch;animation:mbSheet 0.35s cubic-bezier(0.22,1,0.36,1)';
+            const ICOON = {
+                werk: '<circle cx="12" cy="12" r="8.5"/><polyline points="12 7 12 12 15.5 14"/>',
+                laden: '<path d="M12 3.5l8 4.2v8.6l-8 4.2-8-4.2V7.7z"/><path d="M4 7.7l8 4.3 8-4.3M12 12v8.5"/>',
+                woonwerk: '<path d="M4 11.5L12 4.5l8 7"/><path d="M6.5 10v9.5h11V10M10 19.5v-5h4v5"/>',
+            };
+            const ww = o.woonWerk && RobawsAPI.WOONWERK_VERVOER[o.woonWerk];
+            const knop = (k, titel, uitleg) => '<button type="button" data-keuze="' + k + '" style="display:flex;align-items:center;gap:16px;width:100%;min-height:92px;box-sizing:border-box;padding:16px 18px;text-align:left;cursor:pointer;background:var(--card,#FDFCFA);border:1px solid var(--cb,#E9E6DE);border-radius:20px;box-shadow:var(--shadow-md,0 2px 10px rgba(38,51,75,0.05));color:var(--ink,#26334B)">'
+                + '<span style="flex:none;width:52px;height:52px;border-radius:50%;background:var(--bg,#F4F2ED);display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICOON[k] + '</svg></span>'
+                + '<span style="min-width:0"><span style="display:block;font:500 18px/1.25 var(--font,inherit)">' + titel + '</span>'
+                + '<span style="display:block;font:400 14px/1.4 var(--font,inherit);color:var(--g2,#5F5E56);margin-top:3px">' + uitleg + '</span></span></button>';
+            m.innerHTML = '<div style="max-width:420px;margin:0 auto;padding:56px 20px 28px;box-sizing:border-box;min-height:100%;display:flex;flex-direction:column">'
+                + '<div style="text-align:center">'
+                + '<div style="font:600 11px var(--font,inherit);letter-spacing:1.4px;text-transform:uppercase;color:var(--g1,#85847C)">Terug op het bureau</div>'
+                + '<div style="font:400 30px var(--font,inherit);letter-spacing:-0.8px;color:var(--ink,#26334B);margin-top:6px">' + this.escapeHtml(o.tijd || '') + '</div>'
+                + (o.uitgeklokt ? '<div style="font:400 14px/1.45 var(--font,inherit);color:var(--g2,#5F5E56);margin-top:6px">Je klokte vandaag uit om ' + this.escapeHtml(o.uitgeklokt) + '</div>' : '')
+                + '<div style="font:500 20px var(--font,inherit);color:var(--ink,#26334B);margin-top:30px">Wat kom je doen?</div></div>'
+                + '<div style="display:flex;flex-direction:column;gap:12px;margin-top:20px">'
+                + knop('werk', 'Opnieuw werken', 'Je was even weg en begint weer te werken.')
+                + knop('laden', 'Laden en lossen', 'Je laadt of lost materiaal. Scan opnieuw als je klaar bent.')
+                + knop('woonwerk', 'Woon-werkverkeer', ww ? 'Staat al genoteerd: ' + this.escapeHtml(ww) + '.' : 'Je gaat nu met je eigen vervoer naar huis.')
+                + '</div><div style="flex:1;min-height:20px"></div>'
+                + '<button type="button" id="bureauKeuzeWeg" style="background:none;border:none;color:var(--g2,#5F5E56);font:500 15px var(--font,inherit);padding:14px;cursor:pointer">Annuleren</button>'
+                + '</div>';
+            document.body.appendChild(m);
+            let klaar = false;
+            const sluit = (v) => {
+                if (klaar) return;
+                klaar = true;
+                try { m.remove(); } catch (_) {}
+                resolve(v);
+            };
+            m.querySelectorAll('button[data-keuze]').forEach((b) => b.addEventListener('click', () => {
+                try { if (window.QEMarble && QEMarble.haptic) QEMarble.haptic('success'); } catch (_) {}
+                sluit(b.getAttribute('data-keuze'));
+            }));
+            document.getElementById('bureauKeuzeWeg').addEventListener('click', () => sluit(null));
+        });
+    },
+
     /** v417 — ontwerp B (keuze Levi 5 okt): na het scannen van de woon-werkverkeer-tag, of bij het
      *  afsluiten van laden en lossen na het uitklokken (opts.kop = 'Laden en lossen klaar').
      *  Vinkje "Terug op het bureau" + uur + de herrekende terugrit, daarna één tik op
@@ -24071,7 +24123,7 @@ const app = {
                     const kmNu = RobawsAPI.kmMetThuisBureau(k.km, heenExtra);
                     kaartEl.innerHTML = rij('Heen', cap(kmNu.vanLabel) + ' → ' + kmNu.eersteWerf, kmNu.heen)
                         + rij('Terug', k.km.laatsteWerf + ' → ' + k.km.naarLabel
-                            + (eindeBureau ? '' : ' · wordt herrekend als je aan het bureau laden en lossen afsluit of de woon-werkverkeer-tag scant'), k.km.terug);
+                            + (eindeBureau ? '' : ' · wordt herrekend als je daarna aan het bureau scant (woon-werkverkeer, of laden en lossen afsluiten)'), k.km.terug);
                     const eersteRij = kaartEl.firstElementChild;
                     if (eersteRij) eersteRij.style.borderTop = 'none';
                 } else if (k.km && k.km.geenWerf) {

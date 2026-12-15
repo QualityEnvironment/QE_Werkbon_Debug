@@ -14,6 +14,9 @@
 (function (root) {
     'use strict';
     var LIJST = [
+        { v: 467, datum: '2026-12-15', items: [
+            { s: 'beter', hoofdstuk: 'uitklokken', titel: 'Eén tag aan het bureau', tekst: 'Je hebt aan het bureau nog maar één tag nodig: de gewone tag. Ben je al uitgeklokt en scan je opnieuw, dan vraagt de app wat je komt doen. Kies Opnieuw werken, Laden en lossen of Woon-werkverkeer. Klaar met laden en lossen? Scan dezelfde tag nog eens. De oude tags werken voorlopig ook nog.' }
+        ] },
         { v: 466, datum: '2026-12-11', items: [
             { s: 'opgelost', titel: 'Aanmelden zonder internet', tekst: 'Heb je geen internet bij het aanmelden, dan zegt de app nu Geen internet. Vroeger stond er Onbekend e-mailadres, ook als je adres wel juist was. Zet wifi of mobiele data aan en probeer opnieuw.' }
         ] },
