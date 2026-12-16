@@ -10133,8 +10133,8 @@ const app = {
     },
 
     async showTerminalBetaalScherm(invoiceResult) {
-        // v469: proef Levi: de Tap-app op deze gsm rechtstreeks openen (js/tap-direct.js)
-        if (window.QETapDirect && QETapDirect.mag(invoiceResult)) return QETapDirect.start(invoiceResult);
+        // v470: vraag vooraf: huidige manier (hieronder) of de Tap-app rechtstreeks openen (js/tap-direct.js)
+        if (window.QETapDirect && QETapDirect.vraag(invoiceResult)) return;
         if (this._terminalStartBusy) return;
         this._terminalStartBusy = true;
         this._stopTerminalPoll();
@@ -10427,6 +10427,7 @@ const app = {
     },
 
     async _onTerminalBetaald(status, invoiceResult) {
+        this._terminalBetaaldFactuur = String((invoiceResult && invoiceResult.invoice && invoiceResult.invoice.id) || '');  // v470: js/tap-direct.js
         let _rvGepland = false;  // v406: Google-review na de viering
         try {
             if (window.QECeleb) {
@@ -20279,6 +20280,7 @@ const app = {
     //   6. Nog steeds niets? → Manuele Bevestig/Annuleer knoppen in spinner
     // =====================================================================
     onAppResumed() {
+        if (window.QETapDirect && QETapDirect.terug) QETapDirect.terug();   // v470
         // Geen actieve Mollie betaling → niets te doen
         if (!this._mollieContext) return;
         if (this._mollieHandled) return;

@@ -273,7 +273,8 @@
         ] },
     ] },
 
-    { slug: 'betalen-bancontact', deel: 'Betalen bij de klant', rol: 'technieker', kick: 'Betalen · methode 2', titel: 'Betalen met Bancontact (terminal)', lead: 'Eén tik en het bedrag staat op de betaalterminal.', blokken: [
+    { slug: 'betalen-bancontact', deel: 'Betalen bij de klant', rol: 'technieker', kick: 'Betalen · methode 2', titel: 'Betalen met Bancontact (terminal)', lead: 'Het bedrag staat vanzelf klaar. De klant houdt alleen zijn kaart tegen de gsm of de terminal.', blokken: [
+        { t: 'p', h: 'Staat de Tap-app van Mollie op je gsm, dan vraagt de app eerst: <b>Huidige manier</b> of <b>Nieuwe manier</b>. Bij de <b>nieuwe manier</b> gaat de Tap-app vanzelf open, met het bedrag er al in. Lukt dat niet, dan gaat de app na 5 seconden zelf over op de huidige manier. Er is dan nog niets aangerekend. De stappen hieronder zijn de huidige manier.' },
         { t: 'stap', n: 1, h: 'Kies op de werkbon <b>"Bancontact"</b> en verstuur. Je komt op het <b>Betaling</b>-scherm.' },
         { t: 'stap', n: 2, h: 'Controleer het <b>bedrag</b> en tik op <b>"Betalen via terminal"</b>.' },
         { t: 'stap', n: 3, h: 'Het bedrag <b>verschijnt vanzelf op de terminal</b>. De klant tikt of steekt zijn kaart in — klaar.' },
@@ -282,6 +283,8 @@
         { t: 'letop', h: '<b>"Betaling overslaan" gebruik je niet zomaar.</b> Alleen als kantoor het zegt — anders blijft de factuur open staan.' },
         { t: 'faq', items: [
             ['Er verschijnt niets op de terminal.', 'Kijk of de terminal aan staat en internet heeft. Nog niets? Tik nogmaals, of kies gewoon de QR-code — die werkt altijd.'],
+            ['De app zegt "Sluit eerst de Tap-app".', 'De eerste poging staat nog open. Sluit ze in de Tap-app en tik dan op "Ze is gesloten, ga verder". Zo betaalt de klant nooit twee keer.'],
+            ['De app zegt "Nog geen bevestiging".', 'Reken niet opnieuw af. Tik op "Opnieuw nakijken". Blijft het zo, bel dan het bureel.'],
             ['De kaart van de klant wordt geweigerd.', 'Laat het opnieuw proberen of gebruik de QR-code (daar kan de klant ook met een andere kaart of app betalen).'],
             ['Welke terminal staat er ingesteld?', 'Dat zie je onder de betaalknop, en je past het aan via Profiel → Instellingen → Standaard terminal.'],
         ] },

@@ -14,6 +14,9 @@
 (function (root) {
     'use strict';
     var LIJST = [
+        { v: 470, datum: '2026-12-16', items: [
+            { s: 'nieuw', rol: ['technieker', 'bureel'], hoofdstuk: 'betalen-bancontact', titel: 'Bancontact op twee manieren', tekst: 'Kies je Bancontact, dan vraagt de app hoe je wil laten betalen. Bij de nieuwe manier gaat de Tap-app vanzelf open, met het bedrag er al in. Lukt dat niet, dan gaat de app vanzelf over op de huidige manier..' }
+        ] },
         { v: 468, datum: '2026-12-15', items: [
             { s: 'beter', hoofdstuk: 'uitklokken', titel: 'Geen pauze op een korte dag', tekst: 'Werk je op een dag minder dan 4 uur, dan gaat er geen pauze meer af. Werk je in twee keer, dan telt de app de hele dag samen. Vanaf 4 uur gaat je pauze er één keer af.' },
             { s: 'beter', titel: 'Opnieuw beginnen werken', tekst: 'Klokte je uit aan het bureau en begin je later toch weer te werken? Dan vervalt het woon-werkverkeer dat al genoteerd was. Eindigt je dag op het bureau, dan vraagt de app het opnieuw.' }
