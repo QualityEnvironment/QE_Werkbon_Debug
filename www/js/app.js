@@ -10133,6 +10133,8 @@ const app = {
     },
 
     async showTerminalBetaalScherm(invoiceResult) {
+        // v469: proef Levi: de Tap-app op deze gsm rechtstreeks openen (js/tap-direct.js)
+        if (window.QETapDirect && QETapDirect.mag(invoiceResult)) return QETapDirect.start(invoiceResult);
         if (this._terminalStartBusy) return;
         this._terminalStartBusy = true;
         this._stopTerminalPoll();
@@ -20121,6 +20123,8 @@ const app = {
      *    - geen status → user heeft Tap-app afgesloten zonder te betalen
      */
     onMollieTapResult(result) {
+        // v469: de oude Tap-code slaapt; het antwoord gaat naar js/tap-direct.js
+        if (!this._mollieActive()) { if (window.QETapDirect) QETapDirect.result(result); return; }
         console.log('[Mollie intent result]', JSON.stringify(result));
         if (this._mollieHandled) return;
         this._mollieHandled = true;
